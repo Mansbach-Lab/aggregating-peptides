@@ -54,7 +54,7 @@
     "pressure": 1.0,
     "time_step": 2,
     "total_equilibration_time": 2.0,
-    "total_npt_time": 100.0,
+    "total_npt_time": 100.0, 
     "number_of_steps": 50000,
     "integration_method": "LangevinMiddleIntegrator",
     "temperature_coupling": 1.0,

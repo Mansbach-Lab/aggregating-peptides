@@ -99,7 +99,10 @@ bash bash_scripts/run_pipeline_batch.sh
 ```
 Inside of the file you must specify USE_AA and also the sequences you want to simulate. 
 
+### Input parameter options (Params.json file)
 
+venv_dir - the location where the virtual environment is installed. necessary for running CG simulations
+overwrite - if True, permits overwriting previous directories in a CG simulation. otherwise, the simulation raises an error when you try to redo it. use with caution.
 
 ## Contributing
 

@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=1        # number of cpus needed
 #SBATCH --gpus=a100_1g.5gb:1            # gpus needed
 #SBATCH --mem=20G                # adjust this according to the memory you need
-#SBATCH --output=slurm-mj1-CG-02.out
+#SBATCH --output=slurm-mj1-CG-03.out
 
 # replace USER and EXPERIMENT_NAME with what you want
 WDIR=/scratch/rmansbac/TEST_AGGREGATES/aggregating-peptides
@@ -26,7 +26,7 @@ module load gromacs/2026.1 openmm/8.5.2
 virtualenv --no-download $TEMPDIR
 source $TEMPDIR/bin/activate
 pip install --no-index --upgrade pip
-
+pip install --no-index --force-reinstall pbr~=7.1 vermouth
 cd /home/rmansbac/software/martini_openmm
 pip install --no-index .
 cd /home/rmansbac/software/PeptideBuilder

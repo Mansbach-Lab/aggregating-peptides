@@ -44,7 +44,8 @@
     "platform":"OpenCL",
     "nmol":64,
     "box_L":13.3,
-    "venv_dir":"/scratch/rmansbac/TEST_AGGREGATES/aggregating-peptides/temp"
+    "venv_dir":"/scratch/rmansbac/TEST_AGGREGATES/aggregating-peptides/temp",
+    "overwrite":"True"
   },
   "all_atom_simulation": {
     "arrangement":"parallel",

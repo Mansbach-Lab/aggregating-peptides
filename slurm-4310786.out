@@ -1,0 +1,92 @@
+wdir=/scratch/rmansbac/TEST_AGGREGATES/aggregating-peptides
+paramsFile=params.json
+inputFile=data/input_files/gl13vars.csv
+Lmod has detected the following error: The following module(s) are unknown:
+"openmm/8.5.0"
+
+Please check the spelling or version number. Also try "module spider ..."
+It is also possible your cache file is out-of-date; it may help to try:
+  $ module --ignore_cache load "openmm/8.5.0"
+
+Also make sure that all modulefiles written in TCL start with the string
+#%Module
+
+
+
+created virtual environment CPython3.11.5.final.0-64 in 2956ms
+  creator CPython3Posix(dest=/localscratch/rmansbac.4310786.0/env, clear=False, no_vcs_ignore=False, global=False)
+  seeder FromAppData(download=False, pip=bundle, setuptools=bundle, wheel=bundle, via=copy, app_data_dir=/home/rmansbac/.local/share/virtualenv)
+    added seed packages: pip==26.2.1, setuptools==82.0.1+computecanada, wheel==0.48.0
+  activators BashActivator,CShellActivator,FishActivator,NushellActivator,PowerShellActivator,PythonActivator
+Looking in links: /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/gentoo2023/x86-64-v3, /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/gentoo2023/generic, /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/generic
+Requirement already satisfied: pip in /localscratch/rmansbac.4310786.0/env/lib/python3.11/site-packages (26.2.1)
+Processing /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/generic/pip-26.2.1+computecanada-py3-none-any.whl
+Installing collected packages: pip
+  Attempting uninstall: pip
+    Found existing installation: pip 26.2.1
+    Uninstalling pip-26.2.1:
+      Successfully uninstalled pip-26.2.1
+Successfully installed pip-26.2.1+computecanada
+Looking in links: /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/gentoo2023/x86-64-v3, /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/gentoo2023/generic, /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/generic
+Requirement already satisfied: pip in ./AGGENV/lib/python3.11/site-packages (26.2.1+computecanada)
+Looking in links: /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/gentoo2023/x86-64-v3, /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/gentoo2023/generic, /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/generic
+Processing ./.
+  Installing build dependencies: started
+  Installing build dependencies: still running...
+  Installing build dependencies: still running...
+  Installing build dependencies: still running...
+  Installing build dependencies: still running...
+  Installing build dependencies: still running...
+  Installing build dependencies: still running...
+  Installing build dependencies: finished with status 'done'
+  Getting requirements to build wheel: started
+  Getting requirements to build wheel: finished with status 'done'
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Building wheels for collected packages: martini_openmm
+  Building wheel for martini_openmm (pyproject.toml): started
+  Building wheel for martini_openmm (pyproject.toml): finished with status 'done'
+  Created wheel for martini_openmm: filename=martini_openmm-0.1-py3-none-any.whl size=18391 sha256=48e55338872c4a223bf57230d4ae995f0060041bd1dd3d32435876a002acec4e
+  Stored in directory: /tmp/pip-ephem-wheel-cache-usgay0tt/wheels/ed/71/54/de2e38721d10b5793d70fa019760f7b4037483dc4bf92ec700
+Successfully built martini_openmm
+Installing collected packages: martini_openmm
+  Attempting uninstall: martini_openmm
+    Found existing installation: martini_openmm 0.1
+    Uninstalling martini_openmm-0.1:
+      Successfully uninstalled martini_openmm-0.1
+ERROR: pip's dependency resolver does not currently take into account all the packages that are installed. This behaviour is the source of the following dependency conflicts.
+aggrepep 0.1.0 requires openmm, which is not installed.
+Successfully installed martini_openmm-0.1
+Looking in links: /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/gentoo2023/x86-64-v3, /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/gentoo2023/generic, /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/generic
+Processing /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/generic/annotated_doc-0.0.4+computecanada-py3-none-any.whl (from -r requirements.txt (line 1))
+Processing /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/generic/anyio-4.13.0+computecanada-py3-none-any.whl (from -r requirements.txt (line 2))
+Processing /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/generic/attrs-26.1.0+computecanada-py3-none-any.whl (from -r requirements.txt (line 3))
+ERROR: Could not find a version that satisfies the requirement biopython==1.87 (from versions: 1.79+computecanada, 1.81+computecanada, 1.83+computecanada, 1.84+computecanada, 1.86+computecanada)
+ERROR: No matching distribution found for biopython==1.87
+Looking in links: /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/gentoo2023/x86-64-v3, /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/gentoo2023/generic, /cvmfs/soft.computecanada.ca/custom/python/wheelhouse/generic
+Processing ./.
+  Installing build dependencies: started
+  Installing build dependencies: still running...
+  Installing build dependencies: still running...
+  Installing build dependencies: still running...
+  Installing build dependencies: still running...
+  Installing build dependencies: still running...
+  Installing build dependencies: still running...
+  Installing build dependencies: finished with status 'done'
+  Getting requirements to build wheel: started
+  Getting requirements to build wheel: finished with status 'done'
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+WARNING: Retrying (Retry(total=4, connect=None, read=None, redirect=None, status=None)) after connection broken by 'NewConnectionError("HTTPSConnection(host='pypi.org', port=443): Failed to establish a new connection: [Errno 101] Network is unreachable")': /simple/openmm/
+WARNING: Retrying (Retry(total=3, connect=None, read=None, redirect=None, status=None)) after connection broken by 'NewConnectionError("HTTPSConnection(host='pypi.org', port=443): Failed to establish a new connection: [Errno 101] Network is unreachable")': /simple/openmm/
+WARNING: Retrying (Retry(total=2, connect=None, read=None, redirect=None, status=None)) after connection broken by 'NewConnectionError("HTTPSConnection(host='pypi.org', port=443): Failed to establish a new connection: [Errno 101] Network is unreachable")': /simple/openmm/
+WARNING: Retrying (Retry(total=1, connect=None, read=None, redirect=None, status=None)) after connection broken by 'NewConnectionError("HTTPSConnection(host='pypi.org', port=443): Failed to establish a new connection: [Errno 101] Network is unreachable")': /simple/openmm/
+WARNING: Retrying (Retry(total=0, connect=None, read=None, redirect=None, status=None)) after connection broken by 'NewConnectionError("HTTPSConnection(host='pypi.org', port=443): Failed to establish a new connection: [Errno 101] Network is unreachable")': /simple/openmm/
+INFO: pip is looking at multiple versions of aggrepep to determine which version is compatible with other requirements. This could take a while.
+ERROR: Could not find a version that satisfies the requirement openmm (from aggrepep) (from versions: none)
+ERROR: No matching distribution found for openmm
+starting test job
+Traceback (most recent call last):
+  File "/home/rmansbac/software/aggregating-peptides/scripts/driver_import_only.py", line 27, in <module>
+    from openmm import unit as omm_unit
+ModuleNotFoundError: No module named 'openmm'

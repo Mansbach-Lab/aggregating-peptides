@@ -40,10 +40,16 @@ from aggrepep.morphology import analyze_aggregate_shapes
 def args_parser():
     pass
 
-def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params, replica_id=1):
-
-    shutil.copytree(params["force_field_path"], out_dir / "martini")
+def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params,
+                              replica_id=1):
+    if params['overwrite'] == 'True':
+        overwrite = True
+    else:
+        overwrite = False
+    shutil.copytree(params["force_field_path"], out_dir / "martini",
+                    dirs_exist_ok=overwrite)
     params["replica_id"] = replica_id
+    venvdir = params["venv_dir"]
     ##################################################
     # Step 1: build structure from sequence using sequence_to_structure.py    
     ###################################################
@@ -76,7 +82,8 @@ def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params, replica_id=1):
         "y" if params["neutral_nterminus"] else "n",
         "y" if params["neutral_cterminus"] else "n",
         str(_nmol),
-        str(_boxL)
+        str(_boxL),
+        str(venvdir)
     ], check=True)
 
     ###################################################

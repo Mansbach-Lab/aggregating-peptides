@@ -1,0 +1,13 @@
+openmm
+martini_openmm
+numpy
+pandas
+biopython
+scipy
+matplotlib
+seaborn
+vermouth
+PeptideBuilder
+peptides
+pdbfixer
+freesasa
