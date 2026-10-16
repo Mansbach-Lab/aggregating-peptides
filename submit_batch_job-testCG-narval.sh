@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=1        # number of cpus needed
 #SBATCH --gpus=a100_1g.5gb:1            # gpus needed
 #SBATCH --mem=20G                # adjust this according to the memory you need
-#SBATCH --output=slurm-mj1-CG-03.out
+#SBATCH --output=slurm-mj1-CG-04.out
 
 # replace USER and EXPERIMENT_NAME with what you want
 WDIR=/scratch/rmansbac/TEST_AGGREGATES/aggregating-peptides
@@ -42,6 +42,7 @@ pip install --no-index parmed
 pip install --no-index mdtraj
 pip install --no-index scikit-learn
 pip install --no-index torch
+pip install --no-index insane
 echo "starting single CG test job"
 python scripts/driver_batch_sequences.py --input_file $inputFile --wdir $WDIR --params_file $paramsFile --n_jobs 1
 rm -r $TEMPDIR
