@@ -19,7 +19,7 @@ INITIAL_CONFORMATION="monodisperse" # [monodisperse, random]
 
 # usage error message
 if [ "$#" -ne 8 ]; then
-    echo "Usage: $0 <protein_pdb_file> <number_of_residues> <working_directory> <whether_to_neutralize_Nterminus> <whether_to_neutralize_Cterminus> <number of molecules> <cubic box length (nm)>"
+    echo "Usage: $0 <protein_pdb_file> <number_of_residues> <working_directory> <whether_to_neutralize_Nterminus> <whether_to_neutralize_Cterminus> <number of molecules> <cubic box length (nm)> <path_to_virtual_environment>"
     exit 1
 fi
 if [ ! -f "$PROTEIN_PDB" ]; then
