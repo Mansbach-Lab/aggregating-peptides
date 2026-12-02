@@ -1,17 +1,17 @@
 #!/bin/bash
-#SBATCH --job-name=testimports 	 # adjust this for yourself 
+#SBATCH --job-name=AAmj1test 	 # adjust this for yourself 
 #SBATCH --account=ctb-rmansbac   # adjust this to match the accounting group you are using to submit jobs
 #SBATCH --time=0-02:20:00        # adjust this to match the walltime of your job
 #SBATCH --cpus-per-task=1        # number of cpus needed
 #SBATCH --gpus=a100_1g.5gb:1            # gpus needed
 #SBATCH --mem=20G                # adjust this according to the memory you need
-#SBATCH --output=slurm-mj1-AA-01
+#SBATCH --output=slurm-mj1-AA-11-26-26-02.out
 
 # replace USER and EXPERIMENT_NAME with what you want
 WDIR=/scratch/rmansbac/TEST_AGGREGATES/aggregating-peptides
 
 inputFile="data/input_files/simpleseq.csv"
-paramsFile="singleseqparams.json"
+paramsFile="singleseqparamsAA.json"
 
 echo "wdir="$WDIR
 echo "paramsFile="$paramsFile
@@ -33,7 +33,7 @@ pip install --no-index Biopython
 pip install --no-index .
 cd /home/rmansbac/software/peptides.py
 pip install --no-index .
-cd /home/rmansbac/software/aggregating-peptides
+cd /home/rmansbac/software/aggregation-software/aggregating-peptides
 #pip install --no-index -r narval-reqs.txt
 pip install --no-index -e .
 pip install --no-index MDAnalysis

@@ -56,7 +56,7 @@
     "total_npt_time": 2.0, 
     "integration_method": "LangevinMiddleIntegrator",
     "temperature_coupling": 1.0,
-    "cutoff": 1.2,
+    "nonbonded_cutoff": 1.2,
     "coulomb_type": "pme",
     "vdw_type": "shift",
     "constraints": "h_bonds",

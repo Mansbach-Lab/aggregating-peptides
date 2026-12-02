@@ -6,16 +6,6 @@
 #SBATCH --gpus=a100_1g.5gb:1            # gpus needed
 #SBATCH --mem=20G                # adjust this according to the memory you need
 
-# replace USER and EXPERIMENT_NAME with what you want
-WDIR=/scratch/rmansbac/TEST_AGGREGATES/aggregating-peptides
-
-inputFile="data/input_files/gl13vars.csv"
-paramsFile="params.json"
-
-echo "wdir="$WDIR
-echo "paramsFile="$paramsFile
-echo "inputFile="$inputFile
-
 module load StdEnv/2023 gcc/12.3 openmpi/4.1.5 cuda/12.6
 module load python/3.11
 module load vmd/1.9.4a57
@@ -42,5 +32,4 @@ pip install --no-index scikit-learn
 pip install --no-index torch
 echo "starting test job"
 python scripts/driver_import_only.py
-#python scripts/driver_batch_sequences.py --input_file $inputFile --wdir $WDIR --smoke_test --params_file $paramsFile --n_jobs 1
 rm -r $SLURM_TMPDIR/env

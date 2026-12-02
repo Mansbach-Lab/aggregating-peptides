@@ -34,7 +34,7 @@ pip install --no-index Biopython
 pip install --no-index .
 cd /home/rmansbac/software/peptides.py
 pip install --no-index .
-cd /home/rmansbac/software/aggregating-peptides
+cd /home/rmansbac/software/aggregation-software/aggregating-peptides
 #pip install --no-index -r narval-reqs.txt
 pip install --no-index -e .
 pip install --no-index MDAnalysis
