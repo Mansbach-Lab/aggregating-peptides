@@ -73,20 +73,22 @@ def get_platform(platform_name:str = None):
         The selected OpenMM platform.
     """
     if platform_name is None:
-        available = [omm.Platform.getPlatform(i).getName()
-                    for i in range(omm.Platform.getNumPlatforms())]
+        available = [Platform.getPlatform(i).getName()
+                    for i in range(Platform.getNumPlatforms())]
         if params.get("use_cuPotential", False):
             if "CUDA" not in available:
                 raise RuntimeError(f"cuPotential needs the CUDA platform; available: {available}")
-            platform = omm.Platform.getPlatformByName("CUDA")
+            platform = Platform.getPlatformByName("CUDA")
         else:
             for name in ("CUDA", "OpenCL", "CPU"):
                 if name in available:
-                    platform = omm.Platform.getPlatformByName(name)
+                    platform = Platform.getPlatformByName(name)
                     logging.info(f"Using OpenMM platform: {name}")
                     break
     else: 
-        platform = omm.Platform.getPlatformByName(platform_name)
+        platform = Platform.getPlatformByName(platform_name)
+        logging.info(f"Using OpenMM platform: {platform.getName()}")
+
     return platform
 
 def add_distance_bw_groups_restraint():
@@ -157,7 +159,33 @@ def make_simulation_from_psf(psf_topfile:str,
     return simulation
 
 # Function to add backbone position restraints
-def add_backbone_posres(system, pdb, restraint_force, periodic_boundaries=True):
+def add_backbone_posres(system, topology, positions, restraint_force, 
+                        atom_names=("N", "CA", "C"), periodic_boundaries=True):
+    """
+    Adds a harmonic restraint to the backbone atoms of the protein in the system.
+    
+    Parameters:
+    -----------
+    system : openmm.System
+        The OpenMM system to which the restraints will be added.
+    topology : openmm.Topology
+        The topology of the system, used to identify backbone atoms.
+    positions : list of openmm.Vec3
+        The reference positions for the atoms in the system.
+    restraint_force : float
+        The force constant for the harmonic restraint (in kcal/mol/Å²).
+    atom_names : tuple of str, optional
+        The names of the atoms to which the restraints will be applied.
+        Defaults to ("N", "CA", "C") for backbone atoms.
+    periodic_boundaries : bool, optional
+        Whether to use periodic boundary conditions in the restraint calculation.
+        Defaults to True.
+
+    Returns:
+    --------
+    int
+        The number of atoms to which the restraints were applied.
+    """
     if periodic_boundaries:
         force = CustomExternalForce("k*periodicdistance(x, y, z, x0, y0, z0)^2")
     else:
@@ -169,15 +197,15 @@ def add_backbone_posres(system, pdb, restraint_force, periodic_boundaries=True):
     force.addPerParticleParameter("y0")
     force.addPerParticleParameter("z0")
 
-    # restrain all Calpha atoms
-    for atom in pdb.topology.atoms():
-        _carbon_condn = (atom.name.startswith("C"))
-        _nitro_condn  = (atom.name.startswith("N"))
-        _heavy_condn  = (atom.name in ('CA', 'C', 'N') )
-        if _carbon_condn or _nitro_condn or _heavy_condn: # all heavy atoms
-            force.addParticle(atom.index, pdb.positions[atom.index])
-
+    n = 0
+    for atom in topology.atoms():
+        # protein residues only (has a CA); avoids e.g. CLA ions, which start with "C"
+        if atom.name in atom_names and any(a.name == "CA" for a in atom.residue.atoms()):
+            force.addParticle(atom.index, positions[atom.index])
+            n += 1
+    force.setName("posres")
     system.addForce(force)
+    return n
 
 def calculate_state_PE_and_maxForce(simulation:simulation.Simulation):
     """
@@ -315,10 +343,6 @@ def fix_pdb_periodic_boundaries_and_save(pdb_file, output_file=None, topology_fi
         _new_topology_file = topology_file.replace(".pdb", "_protein.pdb")
         _top.select_atoms("protein").write(_new_topology_file)
         topology_file = _new_topology_file
-        # _t = md.load(topology_file)
-        # if _t.n_atoms > 30_000:
-            # protein_idx = _t.topology.select("protein")
-            # _t = _t.atom_slice(protein_idx)
 
     # Load the PDB file
     _file_suffix = pdb_file.split(".")[-1]
