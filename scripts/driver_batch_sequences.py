@@ -110,7 +110,8 @@ def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params,
     shape_descriptors   = analyze_aggregate_shapes(      _universe, sequence, params=params)
 
     _top_fpath, _traj_fpath = str(Path(out_dir) / "solvated.gro"), str(Path(out_dir) / "prod.xtc")
-    _ap_sasa = compute_aggregation_propensity_sasa(_top_fpath, _traj_fpath, frames_per_ns=10)
+    _frames_per_ns = 1e6 / (int(params["output_frequency"]) * float(params["time_step"])) 
+    _ap_sasa = compute_aggregation_propensity_sasa(_top_fpath, _traj_fpath, frames_per_ns=_frames_per_ns)
 
     results = {"shape_descriptors":shape_descriptors, "APsasa":_ap_sasa[0], "SASA_init":_ap_sasa[1], "SASA_avgLast10ns":_ap_sasa[2]}
     for k, v in aggregation_results.items():
