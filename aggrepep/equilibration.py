@@ -10,7 +10,7 @@ from .openmm_helpers import save_system_to_xml, \
     calculate_actual_ionic_strength, \
     fix_pdb_periodic_boundaries_and_save, \
     add_backbone_posres, \
-    change_protonation_batch \
+    change_protonation_batch, \
     get_platform
 
 import time
@@ -271,7 +271,7 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
         negative_ion = params.get("negative_ion", negative_ion)
         salt_concentration = params.get("salt_concentration", 0.0) # in moles/liter
 
-        nonbonded_cutoff = params.get("nonbonded_cutoff", 1.0) # in nanometers
+        nonbonded_cutoff = params.get("nonbonded_cutoff", 1.2) # in nanometers
 
         energy_tolerance = params.get("energy_tolerance",energy_tolerance)
 
@@ -487,8 +487,11 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
     ##############
     if restrain_backbone:
         logging.info("Restrain protein backbone...")
-        add_backbone_posres(system, pdb, params["restraint_force_magnitude"], periodic_boundaries=using_pbc)                
-        simulation.context.reinitialize(preserveState=True) # reinitialize context with additional force
+        _ref = simulation.context.getState(getPositions=True).getPositions()   # minimized coords
+        n = add_backbone_posres(system, simulation.topology, _ref,
+                                params["restraint_force_magnitude"], periodic_boundaries=using_pbc)
+        simulation.context.reinitialize(preserveState=True)
+        logging.info(f"Restrained {n} backbone atoms at their energy-minimized positions")
 
     ##############
     # run NVT equilibriation
