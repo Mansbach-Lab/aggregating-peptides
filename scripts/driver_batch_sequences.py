@@ -291,7 +291,13 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
 
     _top_fpath  = str(Path(wDir) / f"{pep_id}_parallel.pdb")
     _traj_fpath = str(Path(wDir) / trajFileNW)
-    frames_per_ns = 1e6/(params["output_frequency"] * params["time_step"]) # assuming 2 ps between frames during all-atom sim
+
+    # compute frames per ns for analysis functions
+    dt_fs = simulation.integrator.getStepSize().value_in_unit(omm_unit.femtoseconds)
+    if abs(dt_fs - float(params["time_step"])) > 1e-6:
+        logging.warning(f"Integrator step {dt_fs} fs != params time_step {params['time_step']} fs; using integrator value")
+    frames_per_ns = 1e6 / (int(params["output_frequency"]) * dt_fs)
+    logging.info(f"{dt_fs=} fs, output_frequency={params['output_frequency']} steps -> {frames_per_ns=:.3f}")
 
     beta_content_score  = compute_beta_content_score(             _top_fpath, _traj_fpath, frames_per_ns=frames_per_ns)
     agg_prop_score      = compute_aggregation_propensity_sasa_mdt(_top_fpath, _traj_fpath, frames_per_ns=frames_per_ns)
