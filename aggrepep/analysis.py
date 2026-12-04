@@ -28,6 +28,34 @@ from scipy.cluster.hierarchy import fcluster, linkage
 from scipy.stats import mode as stmode
 from MDAnalysis.lib.distances import distance_array
 
+def _last_window(traj, frames_per_ns, window_ns=10.0):
+    """
+    Last `window_ns` of the trajectory, or 
+    the whole trajectory if it is shorter.
+    Number of frames returned = frames_per_ns * min(window_ns, actual_sim_time).
+    
+    Parameters:
+    -----------
+    traj : mdtraj.Trajectory
+        The trajectory to analyze.
+    frames_per_ns : int
+        Number of frames per nanosecond.
+    window_ns : float
+        The time window in nanoseconds to consider from the end of the trajectory.
+
+    Returns:
+    --------
+    mdtraj.Trajectory
+        A trajectory object containing the last `window_ns` of the trajectory.
+
+    """
+    wanted = int(round(window_ns * frames_per_ns))
+    n = max(1, min(wanted, traj.n_frames))
+    if n < wanted:
+        logging.warning(f"Trajectory is {traj.n_frames / frames_per_ns:.2f} ns (< {window_ns} ns); "
+                        f"averaging over all {n} frames")
+    return traj[-n:]
+
 def compute_beta_content_score(top_fpath, traj_fpath, frames_per_ns=500):
     """
     compute_beta_content computes the beta strand content of the 
@@ -50,16 +78,22 @@ def compute_beta_content_score(top_fpath, traj_fpath, frames_per_ns=500):
     """
     frames_per_ns = int(frames_per_ns)
     traj = mdt.load(traj_fpath, top=top_fpath)
+    traj_last_window = _last_window(traj, frames_per_ns, window_ns=10.0)
+
     traj_init = mdt.load(top_fpath)
 
-    _dssp_results = mdt.compute_dssp(traj[-(frames_per_ns*10):])
+    _dssp_results = mdt.compute_dssp(
+        traj_last_window
+    )
     
-    nEs = np.sum(_dssp_results=="E")/(frames_per_ns*10)
+    nEs = np.sum(_dssp_results=="E")/traj_last_window.n_frames
 
     _dssp_results_init = mdt.compute_dssp(traj_init)
     nEs_init = np.sum(_dssp_results_init=="E")
+    if nEs_init == 0:
+        logging.warning(f"Initial conformation has no beta strands; returning beta_content_score=nEs.")
 
-    beta_content_score = nEs/nEs_init if nEs_init > 0 else 0.0
+    beta_content_score = nEs/nEs_init if nEs_init > 0 else nEs
 
     return beta_content_score, nEs_init, nEs 
 
@@ -127,7 +161,9 @@ def compute_aggregation_propensity_sasa(top_fpath, traj_fpath, frames_per_ns=500
     ######################
     # compute sasa for last 10ns of trajectory
     ######################
-    xyz = traj.xyz[-(frames_per_ns*10):] * 10 # convert nm to Angstroms
+    traj_last_window = _last_window(traj, frames_per_ns, window_ns=10.0)
+
+    xyz = traj_last_window.xyz * 10 # convert nm to Angstroms
     sasa_avg_fin10 = 0
     for frame in range(xyz.shape[0]):
         _xyz_frame = xyz[frame]
@@ -168,12 +204,14 @@ def compute_aggregation_propensity_sasa_mdt(top_fpath, traj_fpath, frames_per_ns
         The average SASA score over the last 10ns of the trajectory
     """
     traj = mdt.load(traj_fpath, top=top_fpath)
+    traj_last_window = _last_window(traj, frames_per_ns, window_ns=10.0)
+
     traj_init = mdt.load(top_fpath)
 
     sasa_init = mdt.shrake_rupley(traj_init, mode="residue").sum()
 
     # average over time then sum the residue scores
-    sasa_avg_fin10 = mdt.shrake_rupley(traj[-(frames_per_ns*10):], mode="residue").mean(axis=0).sum() 
+    sasa_avg_fin10 = mdt.shrake_rupley(traj_last_window, mode="residue").mean(axis=0).sum() 
 
     ap_score = sasa_init/sasa_avg_fin10
 
@@ -244,7 +282,7 @@ def compute_aggregation_propensity_contact(top_fpath, traj_fpath, frames_per_ns=
 
     traj      = mdt.load(traj_fpath, 
                          top=top_fpath)
-    traj = traj[-(frames_per_ns*10):] # take last 10ns 
+    traj = _last_window(traj, frames_per_ns, window_ns=10.0)
 
     traj_init = mdt.load(top_fpath)
 
