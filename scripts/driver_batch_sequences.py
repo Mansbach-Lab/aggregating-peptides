@@ -291,7 +291,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
 
     _top_fpath  = str(Path(wDir) / f"{pep_id}_parallel.pdb")
     _traj_fpath = str(Path(wDir) / trajFileNW)
-    frames_per_ns = 500 # assuming 2 ps between frames during all-atom sim
+    frames_per_ns = 1e6/(params["output_frequency"] * params["time_step"]) # assuming 2 ps between frames during all-atom sim
 
     beta_content_score  = compute_beta_content_score(             _top_fpath, _traj_fpath, frames_per_ns=frames_per_ns)
     agg_prop_score      = compute_aggregation_propensity_sasa_mdt(_top_fpath, _traj_fpath, frames_per_ns=frames_per_ns)
