@@ -42,7 +42,7 @@ def solvent_free_energy_minimization(pdb, params=None):
     state_output_fname = params["job_name"]+"state_preSolvent_eq.csv"
     if params is not None:
         temperature = params.get("temperature", temperature) # human internal temperature in Kelvin
-        step_size = params.get("step_size", step_size) 
+        step_size = params.get("time_step", step_size) 
         
         box_padding = params.get("box_padding", box_padding)
 
@@ -88,7 +88,8 @@ def solvent_free_energy_minimization(pdb, params=None):
     system = forcefield.createSystem(modeller.topology, 
                                     nonbondedMethod=PME, 
                                     nonbondedCutoff=params.get("nonbonded_cutoff", 1.2)*nanometer, 
-                                    constraints=HBonds
+                                    constraints=HBonds,
+                                    hydrogenMass=params.get("hydrogen_mass", None)
     )
 
     integrator = LangevinMiddleIntegrator(temperature*kelvin,
@@ -251,7 +252,7 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
         npt_equilibration_time = params.get("npt_equilibration_time",
                                             npt_equilibration_time)
         temperature = params.get("temperature", temperature) # human internal temperature in Kelvin
-        step_size = params.get("step_size", step_size) 
+        step_size = params.get("time_step", step_size) 
         
         box_padding = params.get("box_padding", box_padding)
 
@@ -308,23 +309,6 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
         ##############
         modeller = Modeller(pdb.topology, pdb.positions)
         modeller.deleteWater()
-        # if not default_protonation:
-        #     _target_residue_chain = ""
-        #     _target_residue_id    = ""
-        #     _target_residue_1char = ""
-        #     _variants = change_protonation_batch(
-        #         modeller.topology, 
-        #         _target_residue_chain, 
-        #         _target_residue_id, 
-        #         _target_residue_1char
-        #     )
-        #     logging.info(
-        #         f"Changing protonation of chain, resID, resName: {_target_residue_chain}, {_target_residue_id}, {_target_residue_1char}"
-        #     )
-        #     logging.info("Assuming we want the lower pH protonation.")
-        #     residues = modeller.addHydrogens(forcefield, variants=_variants)
-        # else:
-        #     residues = modeller.addHydrogens(forcefield)
 
         ##############
         # add solvent (neutralizes the system)
@@ -378,7 +362,8 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
         system = forcefield.createSystem(modeller.topology, 
                                         nonbondedMethod=PME, 
                                         nonbondedCutoff=nonbonded_cutoff*nanometer, 
-                                        constraints=HBonds
+                                        constraints=HBonds,
+                                        hydrogenMass=params.get("hydrogen_mass", None)
         )
         _system_output_fpath = os.path.join(params['output_dir'], params["job_name"]+"system.xml")
         save_system_to_xml(system, _system_output_fpath)
