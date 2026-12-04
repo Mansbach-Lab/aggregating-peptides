@@ -138,9 +138,10 @@ def make_simulation_from_psf(psf_topfile:str,
 
     system = psf.createSystem(
         ff_params,
-        nonbondedMethod=PME,             # NoCutoff for vacuum
-        nonbondedCutoff=1.2*nanometer,
+        nonbondedMethod=PME,
+        nonbondedCutoff=params.get("nonbonded_cutoff", 1.2)*nanometer,
         constraints=HBonds,
+        hydrogenMass=params.get("hydrogen_mass", None)
     )
     integrator = LangevinMiddleIntegrator(
         params["temperature"]*kelvin,
@@ -530,7 +531,7 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
         negative_ion = params.get("negative_ion", negative_ion)
         salt_concentration = params.get("salt_concentration", 0.0) # in moles/liter
 
-        nonbonded_cutoff = params.get("nonbonded_cutoff", 1.0) # in nanometers
+        nonbonded_cutoff = params.get("nonbonded_cutoff", 1.2) # in nanometers
         energy_tolerance = params.get("energy_tolerance",energy_tolerance)
 
         platform_name = params.get("platform", None)
@@ -547,26 +548,16 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
         ##############
         # setup system and integrator
         ##############
-        modeller = Modeller(system_pdb.topology, system_pdb.positions)
-        # modeller.deleteWater()
-        # modeller.addSolvent(
-        #         forcefield, 
-        #         padding=box_padding, 
-        #         positiveIon=positive_ion,
-        #         negativeIon=negative_ion,
-        #         neutralize=True
-        #     )
+        modeller = Modeller(system_pdb.topology, system_pdb.positions)        
 
-        
-
-        # _topology = modeller.topology#system_pdb.getTopology()
         _topology = system_pdb.getTopology()
         _positions= modeller.positions#system_pdb.getPositions()
 
         system = forcefield.createSystem(_topology, 
                                         nonbondedMethod=PME, 
                                         nonbondedCutoff=nonbonded_cutoff*nanometer, 
-                                        constraints=HBonds
+                                        constraints=HBonds,
+                                        hydrogenMass=params.get("hydrogen_mass", None)
         )
         integrator = LangevinMiddleIntegrator(temperature*kelvin,
                                             1/picosecond, 
