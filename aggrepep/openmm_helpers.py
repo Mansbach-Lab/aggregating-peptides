@@ -124,6 +124,18 @@ def make_simulation_from_psf(psf_topfile:str,
     """
 
     psf = CharmmPsfFile(psf_topfile)
+    
+    # rename NT hydrogens to HT1, HT2, etc. to avoid duplicate atom names
+    nt_h = {}
+    for a1, a2 in psf.topology.bonds():
+        for a, b in ((a1, a2), (a2, a1)):
+            if a.name == "NT" and b.element is not None and b.element.symbol == "H":
+                nt_h.setdefault(a.index, []).append(b)
+    for hs in nt_h.values():
+        for i, h in enumerate(hs, 1):
+            h.name = f"HT{i}"
+    
+    # load coordinates
     crd = PDBFile(pdb_crdfile)
 
     lx, ly, lz = params["box_dimensions"]
