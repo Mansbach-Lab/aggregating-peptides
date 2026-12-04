@@ -8,6 +8,7 @@ from sys import stdout
 from mdtraj.reporters import DCDReporter as mdtDCDReporter
 
 import math
+import logging
 import os
 import logging
 import numpy as np
@@ -54,6 +55,39 @@ def pdbfixer_workflow(fixer):
     fixer.addMissingHydrogens(7.0)
 
     return fixer
+
+def get_platform(platform_name:str = None):
+    """
+    Get best available OpenMM platform. 
+    If CUDA is available, use it. Otherwise, use OpenCL or CPU.
+    
+    Parameters:
+    -----------
+    platform_name : str, optional
+        The platform name to use. 
+        Defaults to None, the function will select the best available platform
+    
+    Returns:
+    --------
+    platform : openmm.Platform
+        The selected OpenMM platform.
+    """
+    if platform_name is None:
+        available = [omm.Platform.getPlatform(i).getName()
+                    for i in range(omm.Platform.getNumPlatforms())]
+        if params.get("use_cuPotential", False):
+            if "CUDA" not in available:
+                raise RuntimeError(f"cuPotential needs the CUDA platform; available: {available}")
+            platform = omm.Platform.getPlatformByName("CUDA")
+        else:
+            for name in ("CUDA", "OpenCL", "CPU"):
+                if name in available:
+                    platform = omm.Platform.getPlatformByName(name)
+                    logging.info(f"Using OpenMM platform: {name}")
+                    break
+    else: 
+        platform = omm.Platform.getPlatformByName(platform_name)
+    return platform
 
 def add_distance_bw_groups_restraint():
     """
@@ -115,7 +149,8 @@ def make_simulation_from_psf(psf_topfile:str,
     )
     integrator.setRandomNumberSeed(params["random_seed"])
     
-    simulation = Simulation(psf.topology, system, integrator, Platform.getPlatformByName(params["platform"]))
+    platform = get_platform( params.get("platform", None) )
+    simulation = Simulation(psf.topology, system, integrator, platform)
     simulation.context.setPositions(crd.positions)
     
     return simulation
@@ -498,9 +533,9 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
         nonbonded_cutoff = params.get("nonbonded_cutoff", 1.0) # in nanometers
         energy_tolerance = params.get("energy_tolerance",energy_tolerance)
 
-        platform_name = params["platform"]
+        platform_name = params.get("platform", None)
 
-    platform = Platform.getPlatformByName(platform_name)
+    platform = get_platform(platform_name)
 
     if simulation_obj is None:
         logging.info("Creating new simulation object for NPT production run.")
