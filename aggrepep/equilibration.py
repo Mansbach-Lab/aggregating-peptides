@@ -10,7 +10,8 @@ from .openmm_helpers import save_system_to_xml, \
     calculate_actual_ionic_strength, \
     fix_pdb_periodic_boundaries_and_save, \
     add_backbone_posres, \
-    change_protonation_batch
+    change_protonation_batch \
+    get_platform
 
 import time
 import os
@@ -53,9 +54,9 @@ def solvent_free_energy_minimization(pdb, params=None):
 
         energy_tolerance = params.get("energy_tolerance",energy_tolerance)
 
-        platform_name = params["platform"]
+        platform_name = params.get("platform", None)
 
-    platform = Platform.getPlatformByName(platform_name)
+    platform = get_platform(platform_name)
 
     logging.info(f"{temperature=}, {step_size=} (femtoseconds), {using_pbc=}, {restrain_backbone=}")
 
@@ -86,7 +87,7 @@ def solvent_free_energy_minimization(pdb, params=None):
     ##############
     system = forcefield.createSystem(modeller.topology, 
                                     nonbondedMethod=PME, 
-                                    nonbondedCutoff=1.0*nanometer, 
+                                    nonbondedCutoff=params.get("nonbonded_cutoff", 1.2)*nanometer, 
                                     constraints=HBonds
     )
 
@@ -275,9 +276,9 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
 
         default_protonation = params.get("default_protonation", True)
 
-        platform_name = params["platform"]
+        platform_name = params.get("platform", None)
 
-    platform = Platform.getPlatformByName(platform_name)
+    platform = get_platform(platform_name)
 
     total_nvt_equilibriation_steps = int(nvt_equilibration_time*nanoseconds / (step_size*femtoseconds) ) 
     total_npt_equilibriation_steps = int(npt_equilibration_time*nanoseconds / (step_size*femtoseconds) ) 
@@ -334,8 +335,6 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
             else:
                 _condn = box_padding < 0
             
-
-
             if _condn:
                 logging.info(f"Using the box dimensions found in the topology: {modeller.topology.getUnitCellDimensions()}")
                 modeller.addSolvent(
