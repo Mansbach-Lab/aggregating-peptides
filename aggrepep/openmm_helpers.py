@@ -468,13 +468,13 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
     dcd_traj_fname     = params["job_name"] + "npt_production_system_traj.dcd"
     if params is not None:
         total_n_production_time = params.get("total_npt_time", 1) # ns
-
+        logging.info("Got NPT time of {total_n_production_time}")
         temperature = params.get("temperature", temperature) # human internal temperature in Kelvin
         pressure    = params.get("pressure", 1.0) # in bar
         step_size = params.get("time_step", step_size) 
 
         total_n_production_steps = int(math.ceil( (total_n_production_time*nanoseconds)/(step_size*femtoseconds) ) )
-
+        logging.info("Calculated total number of production steps as {total_n_production_steps}")
         box_padding = params.get("box_padding", box_padding)
 
         report_every_X_steps = params.get("output_frequency", report_every_X_steps) # every 1000 steps
@@ -637,6 +637,6 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
         )
     )
 
-    logging.info(f"Taking NPT Production steps...")
+    logging.info(f"Taking {total_n_production_steps} NPT Production steps...")
     simulation.step(total_n_production_steps)
     logging.info(f"Done.")

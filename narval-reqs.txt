@@ -1,0 +1,30 @@
+aggrepep @ file:///home/rmansbac/aggrepep-0.1.0-py3-none-any.whl#sha256=67eb063a319eebb52a9543fa025d817006745d5e82a99e0595402acb02f988b0
+astunparse==1.6.3+computecanada
+biopython==1.86+computecanada
+cloudpickle==3.1.2+computecanada
+filelock==4.0.7
+freesasa==2.2.0.post3+computecanada
+fsspec==2026.9.0+computecanada
+griddataformats==1.2.0+computecanada
+joblib==1.6.0+computecanada
+martini_openmm @ file:///home/rmansbac/martini_openmm-0.1-py3-none-any.whl#sha256=b100ce27b6388bcb32878ecf8fd3961c80eee9842bc48c350f0d0523740f2ca6
+mda_xdrlib==0.2.0+computecanada
+mdanalysis==2.10.0+computecanada
+mdtraj==1.10.0+computecanada
+mmtf_python==1.1.3+computecanada
+mrcfile==1.5.4+computecanada
+msgpack==1.1.2+computecanada
+networkx==3.6.1+computecanada
+numpy==1.26.4+computecanada
+packaging==26.3+computecanada
+parmed==4.3.1+computecanada
+PeptideBuilder==1.1.0
+peptides==0.5.0
+scikit_learn==1.8.0+computecanada
+seaborn==0.13.2+computecanada
+sympy==1.14.0+computecanada
+threadpoolctl==3.7.0+computecanada
+torch==2.14.0+computecanada
+tqdm==4.70.1+computecanada
+typing_extensions==4.16.0+computecanada
+vermouth==0.15.0

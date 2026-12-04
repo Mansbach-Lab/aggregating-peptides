@@ -652,7 +652,7 @@ if __name__ == "__main__":
     parser.add_argument("--sequence_id", type=str, required=True, help="Identifier for the sequence (used in output filename)")
     parser.add_argument("--arrangement", type=str, choices=["parallel", "antiparallel"], default="parallel", help="Arrangement of beta strands")
     parser.add_argument("--output_dir", type=str, default="./outputs", help="Directory to save output PDB files")
-    parser.add_argument("--build_stacked_sheets", action="store_true", help="Whether to build stacked sheets (not implemented yet)")
+    parser.add_argument("--build_stacked_sheets", action="store_true", help="Whether to build stacked sheets")
     parser.add_argument("--neutralize_termini", action="store_true",   help="Whether to neutralize the termini with NH2 and COOH")
 
     args = parser.parse_args()

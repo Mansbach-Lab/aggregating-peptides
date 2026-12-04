@@ -54,7 +54,7 @@
     "pressure": 1.0,
     "time_step": 2,
     "total_equilibration_time": 2.0,
-    "total_npt_time": 100.0,
+    "total_npt_time": 100.0, 
     "number_of_steps": 50000,
     "integration_method": "LangevinMiddleIntegrator",
     "temperature_coupling": 1.0,
@@ -70,7 +70,7 @@
     "box_padding": -1.0,
     "platform": "OpenCL",
     "random_seed":42,
-    "neutralize_termini":"y"
+    "neutralize_termini":"n"
   },
-  "USE_AA":"n"
+  "USE_AA":"y"
 }

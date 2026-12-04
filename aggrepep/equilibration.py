@@ -222,8 +222,8 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
     simulation: openmm.app.simulation.Simulation
         The simulation object after NVT and NPT equilibration.
     """
-    nvt_equilibration_time = 100*picoseconds
-    npt_equilibration_time = 100*picoseconds
+    nvt_equilibration_time = 0.1
+    npt_equilibration_time = 0.1
     temperature = 309.15 # human internal temperature in Kelvin
     step_size = 2 # in femtoseconds 
 
@@ -245,8 +245,10 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
     dcd_fname          = params["job_name"]+"nvt_npt_equilibrated_system.dcd"
     dcd_traj_fname     = params["job_name"]+"nvt_npt_equilibrated_system_traj.dcd"
     if params is not None:
-        nvt_equilibration_time = params.get("nvt_equilibration_time", nvt_equilibration_time)
-        npt_equilibration_time = params.get("npt_equilibration_time", npt_equilibration_time)
+        nvt_equilibration_time = params.get("nvt_equilibration_time",
+                                            nvt_equilibration_time)
+        npt_equilibration_time = params.get("npt_equilibration_time",
+                                            npt_equilibration_time)
         temperature = params.get("temperature", temperature) # human internal temperature in Kelvin
         step_size = params.get("step_size", step_size) 
         
@@ -277,9 +279,10 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
 
     platform = Platform.getPlatformByName(platform_name)
 
-    total_nvt_equilibriation_steps = int(nvt_equilibration_time / (step_size*femtoseconds) ) 
-    total_npt_equilibriation_steps = int(npt_equilibration_time / (step_size*femtoseconds) ) 
-    total_n_equilibriation_steps = int( (nvt_equilibration_time+npt_equilibration_time) / (step_size*femtoseconds) ) 
+    total_nvt_equilibriation_steps = int(nvt_equilibration_time*nanoseconds / (step_size*femtoseconds) ) 
+    total_npt_equilibriation_steps = int(npt_equilibration_time*nanoseconds / (step_size*femtoseconds) ) 
+    total_n_equilibriation_steps = int(
+            ((nvt_equilibration_time+npt_equilibration_time)*nanoseconds) / (step_size*femtoseconds) ) 
     logging.info(f"{temperature=}, {step_size=} (femtoseconds), {using_pbc=}, {restrain_backbone=}")
     logging.info(f"{add_solvent=}")
     logging.info(f"IONS: {positive_ion=}, {negative_ion=}, ionicStrength assumed 0, but will try neutralization")
@@ -385,7 +388,8 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
                                             1/picosecond, 
                                             step_size*femtoseconds
         )
-        integrator.setRandomNumberSeed(params["random_seed"])
+        _rs = int( params.get("random_seed", 42) )
+        integrator.setRandomNumberSeed(_rs)
 
         simulation = Simulation(modeller.topology, system, integrator, platform)
         simulation.context.setPositions(modeller.positions)

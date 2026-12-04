@@ -1,0 +1,8 @@
+2026-10-07 10:20:50,725 - INFO - Input are {'mj1': 'KSNAVFVANSE'}
+2026-10-07 10:20:50,725 - INFO - =================== Starting simulation driver smoke_test=False | n_jobs=1 ===================
+2026-10-07 10:20:50,725 - INFO - 
+2026-10-07 10:20:50,725 - INFO - Driver start | n_sequences=1 | replicates/seq=n_jobs=1 | accelerator=OpenCL | gpu_available=True | USE_AA=False | SMOKE_TEST=False
+2026-10-07 10:20:50,725 - INFO - All 1 replicates per sequence will share the SAME GPU (time-sliced, or via CUDA MPS if configured). Ensure they fit in GPU memory.
+2026-10-07 10:20:50,725 - INFO - Processing peptide mj1 | seq=KSNAVFVANSE | launching 1 replicate(s)
+2026-10-07 10:21:21,503 - INFO - mj1 | replicate 1 -> failed
+2026-10-07 10:21:22,103 - INFO - writing driver summary to /scratch/rmansbac/TEST_AGGREGATES/aggregating-peptides/sim_driver_batch_driver_results.pkl
