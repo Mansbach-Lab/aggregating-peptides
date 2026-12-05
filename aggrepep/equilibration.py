@@ -85,11 +85,15 @@ def solvent_free_energy_minimization(pdb, params=None):
     ##############
     # setup system and integrator
     ##############
+    _hmass = params.get("hydrogen_mass", None)
+    if _hmass is not None:
+        logging.info(f"Using hydrogen mass of {_hmass} amu")
+        _hmass = _hmass*amu
     system = forcefield.createSystem(modeller.topology, 
                                     nonbondedMethod=PME, 
                                     nonbondedCutoff=params.get("nonbonded_cutoff", 1.2)*nanometer, 
                                     constraints=HBonds,
-                                    hydrogenMass=params.get("hydrogen_mass", None)
+                                    hydrogenMass=_hmass
     )
 
     integrator = LangevinMiddleIntegrator(temperature*kelvin,
@@ -359,11 +363,15 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
         ##############
         # setup system and integrator
         ##############
+        _hmass = params.get("hydrogen_mass", None)
+        if _hmass is not None:
+            logging.info(f"Using hydrogen mass of {_hmass} amu")
+            _hmass = _hmass*amu
         system = forcefield.createSystem(modeller.topology, 
                                         nonbondedMethod=PME, 
                                         nonbondedCutoff=nonbonded_cutoff*nanometer, 
                                         constraints=HBonds,
-                                        hydrogenMass=params.get("hydrogen_mass", None)
+                                        hydrogenMass=_hmass
         )
         _system_output_fpath = os.path.join(params['output_dir'], params["job_name"]+"system.xml")
         save_system_to_xml(system, _system_output_fpath)

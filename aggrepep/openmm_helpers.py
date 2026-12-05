@@ -149,13 +149,16 @@ def make_simulation_from_psf(psf_topfile:str,
         os.path.join(_ff_file_dir, 'toppar_water_ions.str'),
     )
 
-
+    _hmass = params.get("hydrogen_mass", None)
+    if _hmass is not None:
+        logging.info(f"Using hydrogen mass of {_hmass} amu")
+        _hmass = _hmass*amu
     system = psf.createSystem(
         ff_params,
         nonbondedMethod=PME,
         nonbondedCutoff=params.get("nonbonded_cutoff", 1.2)*nanometer,
         constraints=HBonds,
-        hydrogenMass=params.get("hydrogen_mass", None)
+        hydrogenMass=_hmass
     )
     integrator = LangevinMiddleIntegrator(
         params["temperature"]*kelvin,
@@ -589,11 +592,15 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
         _topology = system_pdb.getTopology()
         _positions= modeller.positions#system_pdb.getPositions()
 
+        _hmass = params.get("hydrogen_mass", None)
+        if _hmass is not None:
+            logging.info(f"Using hydrogen mass of {_hmass} amu")
+            _hmass = _hmass*amu
         system = forcefield.createSystem(_topology, 
                                         nonbondedMethod=PME, 
                                         nonbondedCutoff=nonbonded_cutoff*nanometer, 
                                         constraints=HBonds,
-                                        hydrogenMass=params.get("hydrogen_mass", None)
+                                        hydrogenMass=_hmass
         )
         integrator = LangevinMiddleIntegrator(temperature*kelvin,
                                             1/picosecond, 
