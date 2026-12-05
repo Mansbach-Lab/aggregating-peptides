@@ -278,7 +278,10 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     # Step 4: Run analysis
     ##########################################
     trajFile=f"{jobName}npt_production_system_traj.dcd"
-    topFile=f"{jobName}solvated_system._pbcFixed.pdb"
+    if params["neutralize_termini"] == "y":
+        topFile = f"{jobPrefix}.pdb"   # e.g. mj1_parallel.pdb
+    else:
+        topFile = f"{jobName}solvated_system._pbcFixed.pdb"
     trajFileNW=f"{jobName}npt_production_system_traj_pbcFixed.dcd"
     
     script_fix_pbcs = Path("scripts/fix_pbcs.py")
