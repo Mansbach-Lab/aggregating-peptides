@@ -54,11 +54,18 @@ martini_openmm and PDBFixer are not available on pypi. One option is to make a d
 uv pip install additional-repos/martini_openmm/
 uv pip install additional-repos/PDBFixer/
 ```
+alternatively, you can pip install remote repos like:
+```
+uv pip install "git+https://github.com/maccallumlab/martini_openmm.git"
+```
 
 ### install the aggrepep package
 ```bash
 pip install -e .
 ```
+
+### vmd
+vmd is required for modified all-atom termini. [vmd](https://www.ks.uiuc.edu/Research/vmd/)
 
 ## Usage on Digital Research Alliance of Canada 
 Currently there are submission scripts available that have been tested to run on the Narval subsystem specifically.

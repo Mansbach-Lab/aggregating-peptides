@@ -110,7 +110,8 @@ def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params,
     shape_descriptors   = analyze_aggregate_shapes(      _universe, sequence, params=params)
 
     _top_fpath, _traj_fpath = str(Path(out_dir) / "solvated.gro"), str(Path(out_dir) / "prod.xtc")
-    _ap_sasa = compute_aggregation_propensity_sasa(_top_fpath, _traj_fpath, frames_per_ns=10)
+    _frames_per_ns = 1e6 / (int(params["output_frequency"]) * float(params["time_step"])) 
+    _ap_sasa = compute_aggregation_propensity_sasa(_top_fpath, _traj_fpath, frames_per_ns=_frames_per_ns)
 
     results = {"shape_descriptors":shape_descriptors, "APsasa":_ap_sasa[0], "SASA_init":_ap_sasa[1], "SASA_avgLast10ns":_ap_sasa[2]}
     for k, v in aggregation_results.items():
@@ -277,7 +278,10 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     # Step 4: Run analysis
     ##########################################
     trajFile=f"{jobName}npt_production_system_traj.dcd"
-    topFile=f"{jobName}solvated_system._pbcFixed.pdb"
+    if params["neutralize_termini"] == "y":
+        topFile = f"{jobPrefix}.pdb"   # e.g. mj1_parallel.pdb
+    else:
+        topFile = f"{jobName}solvated_system._pbcFixed.pdb"
     trajFileNW=f"{jobName}npt_production_system_traj_pbcFixed.dcd"
     
     script_fix_pbcs = Path("scripts/fix_pbcs.py")
@@ -291,7 +295,13 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
 
     _top_fpath  = str(Path(wDir) / f"{pep_id}_parallel.pdb")
     _traj_fpath = str(Path(wDir) / trajFileNW)
-    frames_per_ns = 500 # assuming 2 ps between frames during all-atom sim
+
+    # compute frames per ns for analysis functions
+    dt_fs = simulation.integrator.getStepSize().value_in_unit(omm_unit.femtoseconds)
+    if abs(dt_fs - float(params["time_step"])) > 1e-6:
+        logging.warning(f"Integrator step {dt_fs} fs != params time_step {params['time_step']} fs; using integrator value")
+    frames_per_ns = 1e6 / (int(params["output_frequency"]) * dt_fs)
+    logging.info(f"{dt_fs=} fs, output_frequency={params['output_frequency']} steps -> {frames_per_ns=:.3f}")
 
     beta_content_score  = compute_beta_content_score(             _top_fpath, _traj_fpath, frames_per_ns=frames_per_ns)
     agg_prop_score      = compute_aggregation_propensity_sasa_mdt(_top_fpath, _traj_fpath, frames_per_ns=frames_per_ns)

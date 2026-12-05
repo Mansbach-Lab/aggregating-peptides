@@ -8,6 +8,7 @@ from sys import stdout
 from mdtraj.reporters import DCDReporter as mdtDCDReporter
 
 import math
+import logging
 import os
 import logging
 import numpy as np
@@ -55,6 +56,41 @@ def pdbfixer_workflow(fixer):
 
     return fixer
 
+def get_platform(platform_name:str = None):
+    """
+    Get best available OpenMM platform. 
+    If CUDA is available, use it. Otherwise, use OpenCL or CPU.
+    
+    Parameters:
+    -----------
+    platform_name : str, optional
+        The platform name to use. 
+        Defaults to None, the function will select the best available platform
+    
+    Returns:
+    --------
+    platform : openmm.Platform
+        The selected OpenMM platform.
+    """
+    if platform_name is None:
+        available = [Platform.getPlatform(i).getName()
+                    for i in range(Platform.getNumPlatforms())]
+        if params.get("use_cuPotential", False):
+            if "CUDA" not in available:
+                raise RuntimeError(f"cuPotential needs the CUDA platform; available: {available}")
+            platform = Platform.getPlatformByName("CUDA")
+        else:
+            for name in ("CUDA", "OpenCL", "CPU"):
+                if name in available:
+                    platform = Platform.getPlatformByName(name)
+                    logging.info(f"Using OpenMM platform: {name}")
+                    break
+    else: 
+        platform = Platform.getPlatformByName(platform_name)
+        logging.info(f"Using OpenMM platform: {platform.getName()}")
+
+    return platform
+
 def add_distance_bw_groups_restraint():
     """
     Apply a harmonic potential between two groups of atoms. The potential
@@ -88,6 +124,18 @@ def make_simulation_from_psf(psf_topfile:str,
     """
 
     psf = CharmmPsfFile(psf_topfile)
+    
+    # rename NT hydrogens to HT1, HT2, etc. to avoid duplicate atom names
+    nt_h = {}
+    for a1, a2 in psf.topology.bonds():
+        for a, b in ((a1, a2), (a2, a1)):
+            if a.name == "NT" and b.element is not None and b.element.symbol == "H":
+                nt_h.setdefault(a.index, []).append(b)
+    for hs in nt_h.values():
+        for i, h in enumerate(hs, 1):
+            h.name = f"HT{i}"
+    
+    # load coordinates
     crd = PDBFile(pdb_crdfile)
 
     lx, ly, lz = params["box_dimensions"]
@@ -101,12 +149,16 @@ def make_simulation_from_psf(psf_topfile:str,
         os.path.join(_ff_file_dir, 'toppar_water_ions.str'),
     )
 
-
+    _hmass = params.get("hydrogen_mass", None)
+    if _hmass is not None:
+        logging.info(f"Using hydrogen mass of {_hmass} amu")
+        _hmass = _hmass*amu
     system = psf.createSystem(
         ff_params,
-        nonbondedMethod=PME,             # NoCutoff for vacuum
-        nonbondedCutoff=1.2*nanometer,
+        nonbondedMethod=PME,
+        nonbondedCutoff=params.get("nonbonded_cutoff", 1.2)*nanometer,
         constraints=HBonds,
+        hydrogenMass=_hmass
     )
     integrator = LangevinMiddleIntegrator(
         params["temperature"]*kelvin,
@@ -115,13 +167,40 @@ def make_simulation_from_psf(psf_topfile:str,
     )
     integrator.setRandomNumberSeed(params["random_seed"])
     
-    simulation = Simulation(psf.topology, system, integrator, Platform.getPlatformByName(params["platform"]))
+    platform = get_platform( params.get("platform", None) )
+    simulation = Simulation(psf.topology, system, integrator, platform)
     simulation.context.setPositions(crd.positions)
     
     return simulation
 
 # Function to add backbone position restraints
-def add_backbone_posres(system, pdb, restraint_force, periodic_boundaries=True):
+def add_backbone_posres(system, topology, positions, restraint_force, 
+                        atom_names=("N", "CA", "C"), periodic_boundaries=True):
+    """
+    Adds a harmonic restraint to the backbone atoms of the protein in the system.
+    
+    Parameters:
+    -----------
+    system : openmm.System
+        The OpenMM system to which the restraints will be added.
+    topology : openmm.Topology
+        The topology of the system, used to identify backbone atoms.
+    positions : list of openmm.Vec3
+        The reference positions for the atoms in the system.
+    restraint_force : float
+        The force constant for the harmonic restraint (in kcal/mol/Å²).
+    atom_names : tuple of str, optional
+        The names of the atoms to which the restraints will be applied.
+        Defaults to ("N", "CA", "C") for backbone atoms.
+    periodic_boundaries : bool, optional
+        Whether to use periodic boundary conditions in the restraint calculation.
+        Defaults to True.
+
+    Returns:
+    --------
+    int
+        The number of atoms to which the restraints were applied.
+    """
     if periodic_boundaries:
         force = CustomExternalForce("k*periodicdistance(x, y, z, x0, y0, z0)^2")
     else:
@@ -133,15 +212,15 @@ def add_backbone_posres(system, pdb, restraint_force, periodic_boundaries=True):
     force.addPerParticleParameter("y0")
     force.addPerParticleParameter("z0")
 
-    # restrain all Calpha atoms
-    for atom in pdb.topology.atoms():
-        _carbon_condn = (atom.name.startswith("C"))
-        _nitro_condn  = (atom.name.startswith("N"))
-        _heavy_condn  = (atom.name in ('CA', 'C', 'N') )
-        if _carbon_condn or _nitro_condn or _heavy_condn: # all heavy atoms
-            force.addParticle(atom.index, pdb.positions[atom.index])
-
+    n = 0
+    for atom in topology.atoms():
+        # protein residues only (has a CA); avoids e.g. CLA ions, which start with "C"
+        if atom.name in atom_names and any(a.name == "CA" for a in atom.residue.atoms()):
+            force.addParticle(atom.index, positions[atom.index])
+            n += 1
+    force.setName("posres")
     system.addForce(force)
+    return n
 
 def calculate_state_PE_and_maxForce(simulation:simulation.Simulation):
     """
@@ -279,10 +358,6 @@ def fix_pdb_periodic_boundaries_and_save(pdb_file, output_file=None, topology_fi
         _new_topology_file = topology_file.replace(".pdb", "_protein.pdb")
         _top.select_atoms("protein").write(_new_topology_file)
         topology_file = _new_topology_file
-        # _t = md.load(topology_file)
-        # if _t.n_atoms > 30_000:
-            # protein_idx = _t.topology.select("protein")
-            # _t = _t.atom_slice(protein_idx)
 
     # Load the PDB file
     _file_suffix = pdb_file.split(".")[-1]
@@ -495,12 +570,12 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
         negative_ion = params.get("negative_ion", negative_ion)
         salt_concentration = params.get("salt_concentration", 0.0) # in moles/liter
 
-        nonbonded_cutoff = params.get("nonbonded_cutoff", 1.0) # in nanometers
+        nonbonded_cutoff = params.get("nonbonded_cutoff", 1.2) # in nanometers
         energy_tolerance = params.get("energy_tolerance",energy_tolerance)
 
-        platform_name = params["platform"]
+        platform_name = params.get("platform", None)
 
-    platform = Platform.getPlatformByName(platform_name)
+    platform = get_platform(platform_name)
 
     if simulation_obj is None:
         logging.info("Creating new simulation object for NPT production run.")
@@ -512,26 +587,20 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
         ##############
         # setup system and integrator
         ##############
-        modeller = Modeller(system_pdb.topology, system_pdb.positions)
-        # modeller.deleteWater()
-        # modeller.addSolvent(
-        #         forcefield, 
-        #         padding=box_padding, 
-        #         positiveIon=positive_ion,
-        #         negativeIon=negative_ion,
-        #         neutralize=True
-        #     )
+        modeller = Modeller(system_pdb.topology, system_pdb.positions)        
 
-        
-
-        # _topology = modeller.topology#system_pdb.getTopology()
         _topology = system_pdb.getTopology()
         _positions= modeller.positions#system_pdb.getPositions()
 
+        _hmass = params.get("hydrogen_mass", None)
+        if _hmass is not None:
+            logging.info(f"Using hydrogen mass of {_hmass} amu")
+            _hmass = _hmass*amu
         system = forcefield.createSystem(_topology, 
                                         nonbondedMethod=PME, 
                                         nonbondedCutoff=nonbonded_cutoff*nanometer, 
-                                        constraints=HBonds
+                                        constraints=HBonds,
+                                        hydrogenMass=_hmass
         )
         integrator = LangevinMiddleIntegrator(temperature*kelvin,
                                             1/picosecond, 

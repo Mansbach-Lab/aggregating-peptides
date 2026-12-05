@@ -10,7 +10,8 @@ from .openmm_helpers import save_system_to_xml, \
     calculate_actual_ionic_strength, \
     fix_pdb_periodic_boundaries_and_save, \
     add_backbone_posres, \
-    change_protonation_batch
+    change_protonation_batch, \
+    get_platform
 
 import time
 import os
@@ -41,7 +42,7 @@ def solvent_free_energy_minimization(pdb, params=None):
     state_output_fname = params["job_name"]+"state_preSolvent_eq.csv"
     if params is not None:
         temperature = params.get("temperature", temperature) # human internal temperature in Kelvin
-        step_size = params.get("step_size", step_size) 
+        step_size = params.get("time_step", step_size) 
         
         box_padding = params.get("box_padding", box_padding)
 
@@ -53,9 +54,9 @@ def solvent_free_energy_minimization(pdb, params=None):
 
         energy_tolerance = params.get("energy_tolerance",energy_tolerance)
 
-        platform_name = params["platform"]
+        platform_name = params.get("platform", None)
 
-    platform = Platform.getPlatformByName(platform_name)
+    platform = get_platform(platform_name)
 
     logging.info(f"{temperature=}, {step_size=} (femtoseconds), {using_pbc=}, {restrain_backbone=}")
 
@@ -84,10 +85,15 @@ def solvent_free_energy_minimization(pdb, params=None):
     ##############
     # setup system and integrator
     ##############
+    _hmass = params.get("hydrogen_mass", None)
+    if _hmass is not None:
+        logging.info(f"Using hydrogen mass of {_hmass} amu")
+        _hmass = _hmass*amu
     system = forcefield.createSystem(modeller.topology, 
                                     nonbondedMethod=PME, 
-                                    nonbondedCutoff=1.0*nanometer, 
-                                    constraints=HBonds
+                                    nonbondedCutoff=params.get("nonbonded_cutoff", 1.2)*nanometer, 
+                                    constraints=HBonds,
+                                    hydrogenMass=_hmass
     )
 
     integrator = LangevinMiddleIntegrator(temperature*kelvin,
@@ -250,7 +256,7 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
         npt_equilibration_time = params.get("npt_equilibration_time",
                                             npt_equilibration_time)
         temperature = params.get("temperature", temperature) # human internal temperature in Kelvin
-        step_size = params.get("step_size", step_size) 
+        step_size = params.get("time_step", step_size) 
         
         box_padding = params.get("box_padding", box_padding)
 
@@ -269,15 +275,15 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
         negative_ion = params.get("negative_ion", negative_ion)
         salt_concentration = params.get("salt_concentration", 0.0) # in moles/liter
 
-        nonbonded_cutoff = params.get("nonbonded_cutoff", 1.0) # in nanometers
+        nonbonded_cutoff = params.get("nonbonded_cutoff", 1.2) # in nanometers
 
         energy_tolerance = params.get("energy_tolerance",energy_tolerance)
 
         default_protonation = params.get("default_protonation", True)
 
-        platform_name = params["platform"]
+        platform_name = params.get("platform", None)
 
-    platform = Platform.getPlatformByName(platform_name)
+    platform = get_platform(platform_name)
 
     total_nvt_equilibriation_steps = int(nvt_equilibration_time*nanoseconds / (step_size*femtoseconds) ) 
     total_npt_equilibriation_steps = int(npt_equilibration_time*nanoseconds / (step_size*femtoseconds) ) 
@@ -307,23 +313,6 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
         ##############
         modeller = Modeller(pdb.topology, pdb.positions)
         modeller.deleteWater()
-        # if not default_protonation:
-        #     _target_residue_chain = ""
-        #     _target_residue_id    = ""
-        #     _target_residue_1char = ""
-        #     _variants = change_protonation_batch(
-        #         modeller.topology, 
-        #         _target_residue_chain, 
-        #         _target_residue_id, 
-        #         _target_residue_1char
-        #     )
-        #     logging.info(
-        #         f"Changing protonation of chain, resID, resName: {_target_residue_chain}, {_target_residue_id}, {_target_residue_1char}"
-        #     )
-        #     logging.info("Assuming we want the lower pH protonation.")
-        #     residues = modeller.addHydrogens(forcefield, variants=_variants)
-        # else:
-        #     residues = modeller.addHydrogens(forcefield)
 
         ##############
         # add solvent (neutralizes the system)
@@ -334,8 +323,6 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
             else:
                 _condn = box_padding < 0
             
-
-
             if _condn:
                 logging.info(f"Using the box dimensions found in the topology: {modeller.topology.getUnitCellDimensions()}")
                 modeller.addSolvent(
@@ -376,10 +363,15 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
         ##############
         # setup system and integrator
         ##############
+        _hmass = params.get("hydrogen_mass", None)
+        if _hmass is not None:
+            logging.info(f"Using hydrogen mass of {_hmass} amu")
+            _hmass = _hmass*amu
         system = forcefield.createSystem(modeller.topology, 
                                         nonbondedMethod=PME, 
                                         nonbondedCutoff=nonbonded_cutoff*nanometer, 
-                                        constraints=HBonds
+                                        constraints=HBonds,
+                                        hydrogenMass=_hmass
         )
         _system_output_fpath = os.path.join(params['output_dir'], params["job_name"]+"system.xml")
         save_system_to_xml(system, _system_output_fpath)
@@ -503,8 +495,11 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
     ##############
     if restrain_backbone:
         logging.info("Restrain protein backbone...")
-        add_backbone_posres(system, pdb, params["restraint_force_magnitude"], periodic_boundaries=using_pbc)                
-        simulation.context.reinitialize(preserveState=True) # reinitialize context with additional force
+        _ref = simulation.context.getState(getPositions=True).getPositions()   # minimized coords
+        n = add_backbone_posres(system, simulation.topology, _ref,
+                                params["restraint_force_magnitude"], periodic_boundaries=using_pbc)
+        simulation.context.reinitialize(preserveState=True)
+        logging.info(f"Restrained {n} backbone atoms at their energy-minimized positions")
 
     ##############
     # run NVT equilibriation
