@@ -547,7 +547,7 @@ def main(params):
         _hydrophobic_burial = check_hydrophobic_burial(twist_top, new_twist_pos, chain_sheet1="E", chain_sheet2="O",exclude_termini=1)
 
         logging.info("\nBox dimensions:")
-        logging.info(new_twist_top.getUnitCellDimensions(),"\n")
+        logging.info(f"{new_twist_top.getUnitCellDimensions()}\n")
 
         ######################################
         # Save the final stacked sheet structure to a PDB file
@@ -559,7 +559,7 @@ def main(params):
             twist_pos_lst.append(_lst)
         logging.info("saving...")
         output_fname = f"{sequence_id}_{arrangement}.pdb"
-        logging.info("to", os.path.join(output_dir,output_fname))
+        logging.info(f"to {os.path.join(output_dir,output_fname)}")
         PDBFile.writeFile(
             new_twist_top, 
             twist_pos_lst, 
