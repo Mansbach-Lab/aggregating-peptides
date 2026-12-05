@@ -21,6 +21,7 @@ The AP_sasa score originates from https://doi.org/10.1021/acs.jctc.3c00699 (AA)
 import mdtraj as mdt
 import numpy as np
 import freesasa
+import logging 
 
 from aggrepep.martini_sasa import get_martini_vdw_radii
 from itertools import combinations
