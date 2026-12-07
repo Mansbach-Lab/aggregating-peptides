@@ -52,23 +52,17 @@
     "salt_concentration": 0.15,
     "temperature": 310,
     "pressure": 1.0,
+    "hydrogen_mass": null,
     "time_step": 2,
     "total_npt_time": 2.0, 
-    "integration_method": "LangevinMiddleIntegrator",
     "temperature_coupling": 1.0,
     "nonbonded_cutoff": 1.2,
-    "coulomb_type": "pme",
-    "vdw_type": "shift",
-    "constraints": "h_bonds",
-    "thermostat": "langevin",
-    "barostat": "monte_carlo",
     "output_frequency": 1000,
-    "trajectory_file": "aa_trajectory.dcd",
-    "energy_file": "aa_energy.out",
     "box_padding": -1.0,
-    "platform": "OpenCL",
+    "platform": "CUDA",
     "random_seed":42,
     "neutralize_termini":"n"
   },
-  "USE_AA":"y"
+  "USE_AA":"y",
+  "jobname":"singleseq"
 }
