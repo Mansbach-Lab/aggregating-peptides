@@ -125,11 +125,13 @@ AA_SCHEMA: dict[str, tuple] = {
 }
 
 CG_SCHEMA: dict[str, tuple] = {
+    "arrangement":              (_to_str,   "parallel",      "beta-sheet arrangement: parallel | antiparallel"),
     "force_field_path":         (_to_str,   "data/cg_simulations/martini", "directory with Martini .itp files"),
     "temperature":              (_to_float, 310.0,           "K"),
     "pressure":                 (_to_float, 1.0,             "bar"),
     "time_step":                (_to_float, 20.0,            "fs per step"),
     "friction":                 (_to_float, 10.0,            "Langevin friction, 1/ps"),
+    "nonbonded_cutoff":         (_to_float, 1.1,             "nm (1.1 is default for martini_openmm)"),
     "nvt_equilibration_time":   (_to_float, 1.0,             "ns"),
     "npt_equilibration_time":   (_to_float, 1.0,             "ns"),
     "total_npt_time":           (_to_float, 500.0,           "ns of production"),
@@ -183,7 +185,7 @@ UNUSED = {
     },
     "coarse_grained_martini": {
         "number_of_steps", "integration_method", "coulomb_type", "vdw_type", "constraints",
-        "trajectory_file", "state_file", "arrangement", "cutoff", "nonbonded_cutoff",
+        "trajectory_file", "state_file",
     },
     "run": set(),
 }
