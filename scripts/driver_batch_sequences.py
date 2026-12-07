@@ -354,8 +354,6 @@ def _run_replicate(task):
     seq, pep_id, replica_id, base_odir, params, use_aa = task
     base_odir = Path(base_odir)
 
-    _params = dict(params["all_atom_simulation"])        # or coarse_grained_martini
-    save_resolved_params(_params, _odir / "resolved_params.json")
 
     if use_aa:
         pathway_tag = "aa"
@@ -368,6 +366,7 @@ def _run_replicate(task):
     _odir = base_odir / pathway_tag / f"replica-{replica_id}"
     os.makedirs(_odir, exist_ok=True)
 
+    save_resolved_params(_params, _odir / "resolved_params.json")
     # Per-process logging -> this replicate's own file. force=True so it also
     # works if a worker process is reused for another task later.
     logging.basicConfig(
@@ -559,7 +558,7 @@ if __name__ == "__main__":
     n_log_files = len(os.listdir("logs/"))
 
     log_prefix = f"{n_log_files:04}"
-    if smoke_test:
+    if params["SMOKE_TEST"]:
         log_prefix = f"smoke_test_{log_prefix}"
     else:
         log_prefix = f"sim_driver_run_{log_prefix}"
@@ -578,7 +577,7 @@ if __name__ == "__main__":
     logging.info(f"Input are {inputs}")
     ###############################################################
 
-    logging.info(f"=================== Starting simulation driver {smoke_test=} | n_jobs={params['n_jobs']} ===================")
+    logging.info(f"=================== Starting simulation driver {params['SMOKE_TEST']=} | n_jobs={params['n_jobs']} ===================")
     logging.info(f"")
 
     main(inputs, params)
