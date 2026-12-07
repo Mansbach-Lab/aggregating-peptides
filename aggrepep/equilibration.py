@@ -27,34 +27,28 @@ def solvent_free_energy_minimization(pdb, params=None):
     No water molecules or ions are added. 
     """
     default_protonation = True
-    temperature = 309.15 # human internal temperature in Kelvin
-    step_size=2
-    box_padding = 1.0*nanometer
     using_pbc = True # use periodic boundary conditions
     restrain_backbone = True # restrain the backbone during NVT and NPT equilibration
 
-    forcefield_opt = "charmm36_2024"
+    temperature = params["temperature"] # human internal temperature in Kelvin
+    pressure = params["pressure"] # in bar
+    step_size = params["time_step"]
+    
+    box_padding = params["box_padding"]
+
+    checkpoint_fname   = None
+    checkpoint_fname   = params["checkpoint_fname"]
+    
+    state_output_fname = params["job_name"]+"state_preSolvent_eq.csv"
+    state_output_fname = params["state_output_fname"]
+    output_dir         = params["output_dir"]
+
+    forcefield_opt = params["force_field"]
 
     energy_tolerance = 10 # default of openmm
+    energy_tolerance = params.get("energy_tolerance",energy_tolerance)
 
-    output_dir = params["output_dir"]
-    checkpoint_fname   = None
-    state_output_fname = params["job_name"]+"state_preSolvent_eq.csv"
-    if params is not None:
-        temperature = params.get("temperature", temperature) # human internal temperature in Kelvin
-        step_size = params.get("time_step", step_size) 
-        
-        box_padding = params.get("box_padding", box_padding)
-
-        checkpoint_fname   = params.get("checkpoint_fname", checkpoint_fname)
-        state_output_fname = params.get("state_output_fname", state_output_fname)
-        output_dir         = params.get("output_dir",output_dir)
-
-        forcefield_opt = params.get("forcefield_opt", forcefield_opt)
-
-        energy_tolerance = params.get("energy_tolerance",energy_tolerance)
-
-        platform_name = params.get("platform", None)
+    platform_name = params["platform"]
 
     platform = get_platform(platform_name)
 
@@ -74,13 +68,7 @@ def solvent_free_energy_minimization(pdb, params=None):
     modeller = Modeller(pdb.topology, pdb.positions)
     modeller.deleteWater()
 
-    # if not default_protonation:
-    #     pass
-    # else:
-    #     residues = modeller.addHydrogens(forcefield)
-
     # fix_pdb_periodic_boundaries_and_save(solvated_system_fpath)
-
 
     ##############
     # setup system and integrator
@@ -91,13 +79,13 @@ def solvent_free_energy_minimization(pdb, params=None):
         _hmass = _hmass*amu
     system = forcefield.createSystem(modeller.topology, 
                                     nonbondedMethod=PME, 
-                                    nonbondedCutoff=params.get("nonbonded_cutoff", 1.2)*nanometer, 
+                                    nonbondedCutoff=params["nonbonded_cutoff"]*nanometer, 
                                     constraints=HBonds,
                                     hydrogenMass=_hmass
     )
 
     integrator = LangevinMiddleIntegrator(temperature*kelvin,
-                                        1/picosecond, 
+                                        params["friction"]/picosecond, 
                                         step_size*femtoseconds
     )
 
@@ -228,67 +216,52 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
     simulation: openmm.app.simulation.Simulation
         The simulation object after NVT and NPT equilibration.
     """
-    nvt_equilibration_time = 0.1
-    npt_equilibration_time = 0.1
-    temperature = 309.15 # human internal temperature in Kelvin
-    step_size = 2 # in femtoseconds 
-
-    box_padding = 1.0*nanometer
     using_pbc = True # use periodic boundary conditions
     restrain_backbone = True # restrain the backbone during NVT and NPT equilibration
-
-    forcefield_opt = "charmm36_2024"
     add_solvent = True
-    positive_ion = "Na+"
-    negative_ion = "Cl-"
-
     energy_tolerance = 10 # default of openmm
 
-    report_every_X_steps = 1000 # every 1000 steps
-    output_dir = "./"
-    checkpoint_fname   = None
+    #########################
+    # Grab parameters from the params dictionary
+    #########################
+    nvt_equilibration_time = params["nvt_equilibration_time"]
+    npt_equilibration_time = params["npt_equilibration_time"]
+    temperature = params["temperature"] # human internal temperature in Kelvin
+    pressure  = params["pressure"] # in bar
+    
+    step_size = params["time_step"]  
+    
+    box_padding = params["box_padding"]
+
+    if not isinstance(box_padding, Quantity):
+        box_padding = box_padding*nanometer
+
+    report_every_X_steps = params["output_frequency"] # every 1000 steps
+    checkpoint_fname   = params["checkpoint_fname"]
+
     state_output_fname = params["job_name"]+"state_equilibration.csv"
     dcd_fname          = params["job_name"]+"nvt_npt_equilibrated_system.dcd"
     dcd_traj_fname     = params["job_name"]+"nvt_npt_equilibrated_system_traj.dcd"
-    if params is not None:
-        nvt_equilibration_time = params.get("nvt_equilibration_time",
-                                            nvt_equilibration_time)
-        npt_equilibration_time = params.get("npt_equilibration_time",
-                                            npt_equilibration_time)
-        temperature = params.get("temperature", temperature) # human internal temperature in Kelvin
-        step_size = params.get("time_step", step_size) 
-        
-        box_padding = params.get("box_padding", box_padding)
+    output_dir         = params["output_dir"]
 
-        if not isinstance(box_padding, Quantity):
-            box_padding = box_padding*nanometer
+    forcefield_opt = params["force_field"]
+    positive_ion = params["positive_ion"]
+    negative_ion = params["negative_ion"]
+    salt_concentration = params["salt_concentration"] # in moles/liter
 
-        report_every_X_steps = params.get("report_every_X_steps", report_every_X_steps) # every 1000 steps
-        checkpoint_fname   = params.get("checkpoint_fname", checkpoint_fname)
-        state_output_fname = params.get("state_output_fname", state_output_fname)
-        dcd_fname          = params.get("dcd_fname", dcd_fname)
-        dcd_traj_fname     = params.get("dcd_traj_fname",dcd_traj_fname)
-        output_dir         = params.get("output_dir",output_dir)
+    nonbonded_cutoff = params["nonbonded_cutoff"] # in nanometers
 
-        forcefield_opt = params.get("forcefield_opt", forcefield_opt)
-        positive_ion = params.get("positive_ion", positive_ion)
-        negative_ion = params.get("negative_ion", negative_ion)
-        salt_concentration = params.get("salt_concentration", 0.0) # in moles/liter
+    energy_tolerance = params.get("energy_tolerance",10)
+    default_protonation = params.get("default_protonation", True)
 
-        nonbonded_cutoff = params.get("nonbonded_cutoff", 1.2) # in nanometers
-
-        energy_tolerance = params.get("energy_tolerance",energy_tolerance)
-
-        default_protonation = params.get("default_protonation", True)
-
-        platform_name = params.get("platform", None)
-
+    platform_name = params["platform"]
     platform = get_platform(platform_name)
 
     total_nvt_equilibriation_steps = int(nvt_equilibration_time*nanoseconds / (step_size*femtoseconds) ) 
     total_npt_equilibriation_steps = int(npt_equilibration_time*nanoseconds / (step_size*femtoseconds) ) 
     total_n_equilibriation_steps = int(
             ((nvt_equilibration_time+npt_equilibration_time)*nanoseconds) / (step_size*femtoseconds) ) 
+    
     logging.info(f"{temperature=}, {step_size=} (femtoseconds), {using_pbc=}, {restrain_backbone=}")
     logging.info(f"{add_solvent=}")
     logging.info(f"IONS: {positive_ion=}, {negative_ion=}, ionicStrength assumed 0, but will try neutralization")
@@ -511,7 +484,7 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
     # run NPT equilibriation
     ##############
     logging.info(f"Running NPT equilibriation for {total_npt_equilibriation_steps} steps...")
-    _barostat = MonteCarloBarostat(1*bar, temperature*kelvin)
+    _barostat = MonteCarloBarostat(pressure*bar, temperature*kelvin)
     _barostat.setRandomNumberSeed(_rs)
     system.addForce(
             _barostat
@@ -546,13 +519,6 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
     simulation.saveState(
         _dcd_fpath.split(".")[0]+".xml"
     )
-
-    # Save as binary checkpoint (compact)
-    # _checkpoint_fpath = os.path.join(
-    #     output_dir, 
-    #     params["job_name"] + f"{checkpoint_fname.split('.')[0]}-post-nvt-npt-equil.chk")
-    # simulation.saveCheckpoint(_checkpoint_fpath)
-    # logging.info(f"Saved binary checkpoint to '{_checkpoint_fpath}'")
 
     logging.info("Done NVT/NPT equilibration")
     return simulation
