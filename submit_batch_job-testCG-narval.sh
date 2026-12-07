@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=1        # number of cpus needed
 #SBATCH --gpus=a100_1g.5gb:1            # gpus needed
 #SBATCH --mem=20G                # adjust this according to the memory you need
-#SBATCH --output=slurm-mj1-CG-04.out
+#SBATCH --output=slurm-mj1-CG-07.out
 
 # replace USER and EXPERIMENT_NAME with what you want
 WDIR=/scratch/rmansbac/TEST_AGGREGATES/aggregating-peptides
@@ -13,7 +13,7 @@ WDIR=/scratch/rmansbac/TEST_AGGREGATES/aggregating-peptides
 inputFile="data/input_files/simpleseq.csv"
 paramsFile="singleseqparamsCG.json"
 
-TEMPDIR=$WDIR/temp
+TEMPDIR=$WDIR/tempCG #for CG runs must match the venv_dir parameter in the params.json
 echo "wdir="$WDIR
 echo "paramsFile="$paramsFile
 echo "inputFile="$inputFile
