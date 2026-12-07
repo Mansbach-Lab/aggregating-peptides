@@ -32,9 +32,6 @@ if [ "$INITIAL_CONFORMATION" != "monodisperse" ] && [ "$INITIAL_CONFORMATION" !=
     exit 1
 fi
 
-#VENV_DIR=$HOME/projects/venvs
-#VENV_DIR=$HOME/venvs
-
 SECONDARY_STRUCTURE=$(printf 'E%.0s' $(seq 1 $NRES))
 
 # elastic network params
@@ -56,7 +53,18 @@ SYSTEM_TOP="system.top"
 
 #############################################
 # start virtual environment
-source $VENV_DIR/bin/activate
+if [ -d "$VENV_DIR" ]; then
+    echo "Activating virtual environment using path $VENV_DIR"
+    source $VENV_DIR/bin/activate
+
+elif [ -d "$OLD_DIR/$VENV_DIR" ]; then
+    echo "Activating virtual environment using path $OLD_DIR/$VENV_DIR"
+    source $OLD_DIR/$VENV_DIR/bin/activate
+else
+    echo "Error: Virtual environment directory '$VENV_DIR' not found."
+    echo "Currently in directory: ${pwd}"
+    exit 1
+fi
 
 echo "if there is/are histidines in the peptide, we rename from HIS to HSD (neutral form)"
 # rename only the residue-name column (cols 18-20), any chain:
@@ -127,12 +135,14 @@ sed -i '/./,$!d' $SYSTEM_TOP
 #############################################
 # solvate with insane
 # CHANGED: -sol PW (polarizable water, 3 beads per water unit: W, WP, WM)
+echo "Running insane..."
 insane -f $SYSTEM_GRO -o $SOL_GRO \
   -pbc cubic \
   -salt $SALT_CONCENTRATION \
   -sol PW \
   -x $BOX_L -y $BOX_L -z $BOX_L \
   -d 0 2>&1 | tail -n3 >> $SYSTEM_TOP
+echo "Ran insane."
 
 # CHANGED: In Martini 2, ion moleculetype names in the itp are typically NA+ and CL-
 # which should match what insane outputs — so renaming may NOT be needed.
