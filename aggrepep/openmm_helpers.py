@@ -521,60 +521,39 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
     """
     set up and run the unrestrained NPT simulation ('production run')
     """
-    temperature = 309.15 # human internal temperature in Kelvin
-    step_size = 2 # in femtoseconds 
+    temperature = params['temperature'] # human internal temperature in Kelvin
+    pressure    = params["pressure"] # in bar
+    step_size = params['time_step'] # in femtoseconds
 
-    box_padding = 1.0*nanometer
+    box_padding = params['box_padding'] * nanometer
     using_pbc = True # use periodic boundary conditions
     restrain_backbone = True # restrain the backbone during NVT and NPT equilibration
 
-    forcefield_opt = "charmm36_2024"
+    forcefield_opt = params["force_field"]
     add_solvent = True
-    positive_ion = "Na+"
-    negative_ion = "Cl-"
-
+    positive_ion = params["positive_ion"]
+    negative_ion = params["negative_ion"]
+    salt_concentration = params["salt_concentration"] # in molar
     energy_tolerance = 10 # default of openmm
 
-    report_every_X_steps = 1000 # every 1000 steps
-    output_dir = "./"
+    report_every_X_steps = params['output_frequency']
+    output_dir = params['output_dir']
     checkpoint_fname   = params["checkpoint_fname"]
+
     state_output_fname = params["job_name"] + "state_production.csv"
     dcd_fname          = params["job_name"] + "npt_production_system.dcd"
     dcd_traj_fname     = params["job_name"] + "npt_production_system_traj.dcd"
-    if params is not None:
-        total_n_production_time = params.get("total_npt_time", 1) # ns
-        logging.info("Got NPT time of {total_n_production_time}")
-        temperature = params.get("temperature", temperature) # human internal temperature in Kelvin
-        pressure    = params.get("pressure", 1.0) # in bar
-        step_size = params.get("time_step", step_size) 
 
-        total_n_production_steps = int(math.ceil( (total_n_production_time*nanoseconds)/(step_size*femtoseconds) ) )
-        logging.info("Calculated total number of production steps as {total_n_production_steps}")
-        box_padding = params.get("box_padding", box_padding)
+    total_n_production_time = params["total_npt_time"] # ns
+    logging.info(f"Got NPT time of {total_n_production_time}")
 
-        report_every_X_steps = params.get("output_frequency", report_every_X_steps) # every 1000 steps
-        checkpoint_fname   = params.get("checkpoint_fname", checkpoint_fname)
-        state_output_fname = params.get("state_output_fname", state_output_fname)
-        dcd_fname          = params.get("dcd_fname", dcd_fname)
-        dcd_traj_fname     = params.get("dcd_traj_fname",dcd_traj_fname)
-        output_dir         = params.get("output_dir",output_dir)
+    total_n_production_steps = int(math.ceil( (total_n_production_time*nanoseconds)/(step_size*femtoseconds) ) )
+    logging.info(f"Calculated total number of production steps as {total_n_production_steps}")
 
-        if "force_field" in params:
-            forcefield_opt = params.get("force_field", forcefield_opt)
-        elif "forcefield_opt" in params:
-            forcefield_opt = params.get("forcefield_opt", forcefield_opt)
-        else:
-            forcefield_opt = forcefield_opt
-        
-        positive_ion = params.get("positive_ion", positive_ion)
-        negative_ion = params.get("negative_ion", negative_ion)
-        salt_concentration = params.get("salt_concentration", 0.0) # in moles/liter
+    nonbonded_cutoff = params["nonbonded_cutoff"] # in nanometers
+    energy_tolerance = params.get("energy_tolerance",energy_tolerance)
 
-        nonbonded_cutoff = params.get("nonbonded_cutoff", 1.2) # in nanometers
-        energy_tolerance = params.get("energy_tolerance",energy_tolerance)
-
-        platform_name = params.get("platform", None)
-
+    platform_name = params["platform"]
     platform = get_platform(platform_name)
 
     if simulation_obj is None:
@@ -603,7 +582,7 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
                                         hydrogenMass=_hmass
         )
         integrator = LangevinMiddleIntegrator(temperature*kelvin,
-                                            1/picosecond, 
+                                            params["friction"]/picosecond, 
                                             step_size*femtoseconds
         )
         integrator.setRandomNumberSeed(params["random_seed"])
@@ -646,13 +625,10 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
     _k = simulation.context.getParameter("k")
     if _k != 0.0:
         raise ValueError(f"{_k=} should be equal to zero so that no restraints are applied.")
+    
     ##############
     # Reporters
     ##############
-    # position reporter
-    # simulation.reporters.append(
-    #     DCDReporter( os.path.join(output_dir, dcd_traj_fname), report_every_X_steps)
-    # )
     mdtraj_topology = md.Topology.from_openmm(_topology)
     protein_indices = mdtraj_topology.select('protein')
 
@@ -668,7 +644,6 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
         atomSubset=protein_indices,
         append= _append
     ) 
-    
 
     simulation.reporters.append(
         _dcd_reporter
