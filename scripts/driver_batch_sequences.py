@@ -35,6 +35,7 @@ from aggrepep.analysis import (
     compute_aggregation_propensity_sasa,
     compute_aggregation_propensity_sasa_mdt
 )
+from aggrepep.params import load_params, load_config, save_resolved_params
 from aggrepep.morphology import analyze_aggregate_shapes
 
 def args_parser():
@@ -42,10 +43,9 @@ def args_parser():
 
 def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params,
                               replica_id=1):
-    if params['overwrite'] == 'True':
-        overwrite = True
-    else:
-        overwrite = False
+
+    overwrite = params['overwrite']
+
     shutil.copytree(params["force_field_path"], out_dir / "martini",
                     dirs_exist_ok=overwrite)
     params["replica_id"] = replica_id
@@ -110,7 +110,7 @@ def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params,
     shape_descriptors   = analyze_aggregate_shapes(      _universe, sequence, params=params)
 
     _top_fpath, _traj_fpath = str(Path(out_dir) / "solvated.gro"), str(Path(out_dir) / "prod.xtc")
-    _frames_per_ns = 1e6 / (int(params["output_frequency"]) * float(params["time_step"])) 
+    _frames_per_ns = params['frames_per_ns'] 
     _ap_sasa = compute_aggregation_propensity_sasa(_top_fpath, _traj_fpath, frames_per_ns=_frames_per_ns)
 
     results = {"shape_descriptors":shape_descriptors, "APsasa":_ap_sasa[0], "SASA_init":_ap_sasa[1], "SASA_avgLast10ns":_ap_sasa[2]}
@@ -129,7 +129,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     ##################################################
     # Step 1: build structure from sequence using sequence_to_structure.py    
     # ##################################################
-    if params["neutralize_termini"]=="y":
+    if params["neutralize_termini"]:
         _args = [
             "--sequence", sequence,
             "--sequence_id", pep_id,
@@ -166,7 +166,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     # Termini neutralization requires different simulation building
     # pathway because the termini aren't immediately part of 
     # openmm forcefield objects
-    if params["neutralize_termini"]=="y":
+    if params["neutralize_termini"]:
         _box_file = str(Path(wDir) / f"assembly.box")
         with open(_box_file, "r") as fh:
             lx, ly, lz = (float(v) for v in fh.read().split())
@@ -228,7 +228,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
         pdb = PDBFile(
             os.path.join(params[ "input_dir"], pdb_file)
         )
-        if params["neutralize_termini"]=="y":
+        if params["neutralize_termini"]:
             simulation = run_equilibration(pdb, params=params, simulation_obj=simulation)
         else:
             simulation = run_equilibration(pdb, params=params)
@@ -254,7 +254,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     ##########################################
     jobName=f"{jobPrefix}_rs{randomSeed}_"
 
-    if params["neutralize_termini"]=="y":
+    if params["neutralize_termini"]:
         inputFile="assembly.pdb"
     else:
         inputFile=f"{jobName}solvated_system._pbcFixed.pdb"
@@ -278,7 +278,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     # Step 4: Run analysis
     ##########################################
     trajFile=f"{jobName}npt_production_system_traj.dcd"
-    if params["neutralize_termini"] == "y":
+    if params["neutralize_termini"]:
         topFile = f"{jobPrefix}.pdb"   # e.g. mj1_parallel.pdb
     else:
         topFile = f"{jobName}solvated_system._pbcFixed.pdb"
@@ -300,7 +300,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     dt_fs = simulation.integrator.getStepSize().value_in_unit(omm_unit.femtoseconds)
     if abs(dt_fs - float(params["time_step"])) > 1e-6:
         logging.warning(f"Integrator step {dt_fs} fs != params time_step {params['time_step']} fs; using integrator value")
-    frames_per_ns = 1e6 / (int(params["output_frequency"]) * dt_fs)
+    frames_per_ns = params['frames_per_ns'] 
     logging.info(f"{dt_fs=} fs, output_frequency={params['output_frequency']} steps -> {frames_per_ns=:.3f}")
 
     beta_content_score  = compute_beta_content_score(             _top_fpath, _traj_fpath, frames_per_ns=frames_per_ns)
@@ -354,18 +354,16 @@ def _run_replicate(task):
     seq, pep_id, replica_id, base_odir, params, use_aa = task
     base_odir = Path(base_odir)
 
+    _params = dict(params["all_atom_simulation"])        # or coarse_grained_martini
+    save_resolved_params(_params, _odir / "resolved_params.json")
+
     if use_aa:
         pathway_tag = "aa"
-        _params = params["all_atom_simulation"]
-        _params["params_file"] = params["params_file"]
-        results_fname = "aa_analysis_results.pkl"
+        _params = dict(params["all_atom_simulation"])
     else:
         pathway_tag = "cg"
-        _params = params["coarse_grained_martini"]
-        _params["params_file"] = params["params_file"]
-        _params["neutral_nterminus"] = params["neutral_nterminus"]
-        _params["neutral_cterminus"] = params["neutral_cterminus"]
-        results_fname = "cg_analysis_results.pkl"
+        _params = dict(params["coarse_grained_martini"])
+
 
     _odir = base_odir / pathway_tag / f"replica-{replica_id}"
     os.makedirs(_odir, exist_ok=True)
@@ -379,6 +377,11 @@ def _run_replicate(task):
         force=True,
     )
     logging.info(f"Starting {pathway_tag} replicate {replica_id} for {pep_id} | seq={seq}")
+    
+    logging.info(f"Saving params used by this replicate at {_odir / 'resolved_params.json'}")
+    logging.info(f"Resolved parameters for this replicate: {_params}")
+    save_resolved_params(_params, _odir / "resolved_params.json")
+    results_fname = f"{pathway_tag}_analysis_results.pkl"
 
     try:
         if use_aa:
@@ -396,23 +399,23 @@ def _run_replicate(task):
         # Return only a lightweight summary; the heavy `results` object stays on
         # disk (avoids shipping large arrays back across the process boundary).
         return {
-            "pep_id": pep_id,
-            "sequence": seq,
+                "pep_id": pep_id,
+              "sequence": seq,
             "replica_id": replica_id,
-            "pathway": pathway_tag,
+               "pathway": pathway_tag,
             "output_dir": str(_odir),
-            "status": "ok",
+                "status": "ok",
         }
     except Exception as e:
         logging.exception(f"Replicate {replica_id} for {pep_id} FAILED: {e}")
         return {
-            "pep_id": pep_id,
-            "sequence": seq,
+                "pep_id": pep_id,
+              "sequence": seq,
             "replica_id": replica_id,
-            "pathway": pathway_tag,
+               "pathway": pathway_tag,
             "output_dir": str(_odir),
-            "status": "failed",
-            "error": repr(e),
+                "status": "failed",
+                 "error": repr(e),
         }
 
 
@@ -429,13 +432,12 @@ def main(inputs, params):
         Run parameters. Must contain "n_jobs": the number of replicates to run
         per sequence, which is ALSO the number of replicates run concurrently.
     """
-    params["accelerator"] = params["coarse_grained_martini"]['platform']
 
     SMOKE_TEST = params["SMOKE_TEST"]
     # Pathway selection used to be driven by BO fidelity. Without BO we default
     # to the coarse-grained pathway unless the
     # caller explicitly opts into the all-atom pathway.
-    USE_AA = params.get("USE_AA", False)
+    USE_AA = params["USE_AA"]
 
     n_jobs = int(params["n_jobs"])
     if n_jobs < 1:
@@ -538,35 +540,21 @@ if __name__ == "__main__":
     # Capture an explicit CLI --n_jobs before the params file can overwrite it.
     cli_n_jobs = params["n_jobs"]
 
-    params["accelerator"] = "CPU"
-    if params["params_file"]:
-        with open(params["params_file"]) as f:
-            file_params = json.load(f)
+    args = vars(parser.parse_args())          # make --params_file required=True now
+    use_aa  = load_params(args["params_file"], "run")["USE_AA"]
+    section = "all_atom_simulation" if use_aa else "coarse_grained_martini"
+    overrides = {section: {"total_npt_time": 2.0}} if args["smoke_test"] else {}
 
-            for k, v in file_params.items():
-                params[k] = v
+    cfg = load_config(args["params_file"], sections=(section,), overrides=overrides)
 
-    # n_jobs precedence: explicit CLI flag wins, else params_file value, else 1.
-    if cli_n_jobs is not None:
-        params["n_jobs"] = cli_n_jobs
-    params.setdefault("n_jobs", 1)
-
-    params["SMOKE_TEST"] = False
-    if params["smoke_test"]:
-        params["SMOKE_TEST"] = True
-        params["coarse_grained_martini"]["SMOKE_TEST"] = True
-        params["coarse_grained_martini"]["total_npt_time"] = 2.0
-
-        params["all_atom_simulation"]["SMOKE_TEST"] = True
-        params["all_atom_simulation"]["total_npt_time"] = 2.0
-
-    smoke_test = params["SMOKE_TEST"]
-
-    if ( params.get("USE_AA","n")=="y"):
-        params["USE_AA"]=True
-    else:
-        params["USE_AA"]=False
-
+    params = {**args, **cfg}
+    params["SMOKE_TEST"]  = args["smoke_test"]
+    params["n_jobs"]      = args["n_jobs"] or cfg["n_jobs"] or 1     # CLI > file > 1
+    params["accelerator"] = cfg[section]["platform"]
+    if not use_aa:
+        params["neutral_nterminus"] = cfg[section]["neutral_nterminus"]
+        params["neutral_cterminus"] = cfg[section]["neutral_cterminus"]
+        
     os.makedirs("logs/", exist_ok=True)
     n_log_files = len(os.listdir("logs/"))
 
@@ -583,63 +571,12 @@ if __name__ == "__main__":
         format='%(asctime)s - %(levelname)s - %(message)s'
     )
 
-    params["neutral_cterminus"]=True if params["coarse_grained_martini"]["neutral_cterminus"]=="y" else False
-    params["neutral_nterminus"]=True if params["coarse_grained_martini"]["neutral_nterminus"]=="y" else False
-
     ###############################################################
     # build inputs = {pep_id: sequence} 
     df = pd.read_csv(params["input_file"])
     inputs = {pid: seq for seq, pid in zip(df["sequence"], df["pep-id"])}
     logging.info(f"Input are {inputs}")
     ###############################################################
-    #params["neutral_cterminus"]=True
-    # I10 = "SNNFGAILSS"
-    # pep_ids   = [
-    #     "I10-Ac-EE-cap",
-    #     "I10-EE-cap",
-    #     "I10-E-cap",
-    #     "I10-Ac-K-cap",
-    #     "I10-K-cap",
-    #     "I10-KK-cap",
-    # ]
-    # sequences = [
-    #     "EE"+"GSGS"+I10,
-    #     "EE"+"GSGS"+I10,
-    #      "E"+"GSGS"+I10,
-    #      "K"+"GSGS"+I10,
-    #      "K"+"GSGS"+I10,
-    #     "KK"+"GSGS"+I10,
-    # ]
-    # params["neutral_cterminus"]=True if params["coarse_grained_martini"]["neutral_cterminus"]=="y" else False
-    # params["neutral_nterminus"]=True if params["coarse_grained_martini"]["neutral_nterminus"]=="y" else False
-    # pep_ids = [
-    #     "mj1",
-    #     "mj2",
-    #     "mj3",
-    #     "mj4",
-    #     "mj5",
-    #     "mj6",
-    #     "mj7",
-    #     "mj8",
-    #     "mj9",
-    #     "mj10",
-    #     "mj11"
-    # ]
-    # sequences = [
-    #    "KSNAVFVANSE",
-    #    "NKSFVALISEN",
-    #    "TKSAIILSST",
-    #    "TKSFAILSET", 
-    #    "KSNAVFVANS",
-    #    "SNKAVFVAENS",
-    #    "KGSGSSNAVFVANS",
-    #    "KGSGSNSFVALISN",
-    #    "KGSGSTSFAILST",
-    #    "KGSGSNITINITI",
-    #    "KGSGSNFTINFTI"
-    # ]
-
-    # inputs = {pid: seq for seq, pid in zip(sequences, pep_ids)}
 
     logging.info(f"=================== Starting simulation driver {smoke_test=} | n_jobs={params['n_jobs']} ===================")
     logging.info(f"")
