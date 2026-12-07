@@ -28,6 +28,7 @@ from openmm import unit as omm_unit
 from openmm.app import PDBFile
 from aggrepep.equilibration import run_equilibration
 from aggrepep.openmm_helpers import npt_production_run, make_simulation_from_psf
+from aggrepep.martini_simulation import run_martini_simulation
 from aggrepep.coagulation_theory import analyze_aggregation_trajectory
 from aggrepep.analysis import (
     compute_beta_content_score, 
@@ -90,16 +91,24 @@ def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params,
     # step 3: run a simulation 
     ###################################################
     logging.info(f"Running simulation for {pep_id} (replica {replica_id})")
-    run_script = Path("scripts/test_run_martini_openmm.py")
-    subprocess.run([
-        sys.executable,  # Use the current Python interpreter
-        str(run_script),
-        "--gro", str(Path(out_dir) / "solvated.gro"),
-        "--top", str(Path(out_dir) / "system.top"),
-        "--wdir", str(out_dir),
-        "--params_file", str(Path(params["params_file"])),
-        "--pw"
-    ], check=True)
+    # run_script = Path("scripts/test_run_martini_openmm.py")
+    # subprocess.run([
+    #     sys.executable,  # Use the current Python interpreter
+    #     str(run_script),
+    #     "--gro", str(Path(out_dir) / "solvated.gro"),
+    #     "--top", str(Path(out_dir) / "system.top"),
+    #     "--wdir", str(out_dir),
+    #     "--params_file", str(Path(params["params_file"])),
+    #     "--pw"
+    # ], check=True)
+    
+    run_martini_simulation(
+        gro=Path(out_dir) / "solvated.gro",
+        top=Path(out_dir) / "system.top",
+        wdir=out_dir,
+        params=params,
+        polarizable_water=True,     # was --pw before
+    )
 
     ###################################################
     # step 4: run analysis 
