@@ -13,6 +13,7 @@ import torch
 import pandas as pd
 import numpy as np
 import MDAnalysis as mda
+import pdb
 
 from openmm.app import PDBFile
 from aggrepep.openmm_helpers import npt_production_run
@@ -77,6 +78,7 @@ def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     _seq_length = len(sequence)
     _nmol=params.get("nmol", 64)
     _boxL=params.get("box_L",13.3)
+    _venvdir=params.get("venv_dir","temp")
     subprocess.run([
         str(cg_pw_setup_script),
         _monomer_pdb,
@@ -85,7 +87,8 @@ def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params, replica_id=1):
         "y" if params["neutral_nterminus"] else "n",
         "y" if params["neutral_cterminus"] else "n",
         str(_nmol),
-        str(_boxL)
+        str(_boxL),
+        str(_venvdir)
     ], check=True)
 
     ###################################################
