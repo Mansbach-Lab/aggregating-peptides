@@ -30,6 +30,7 @@ pip install --no-index parmed
 pip install --no-index mdtraj
 pip install --no-index scikit-learn
 pip install --no-index torch
+
 echo "starting test job"
 python scripts/driver_import_only.py
 rm -r $SLURM_TMPDIR/env

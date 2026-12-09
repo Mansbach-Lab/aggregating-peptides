@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=1        # number of cpus needed
 #SBATCH --gpus=a100_1g.5gb:1            # gpus needed
 #SBATCH --mem=20G                # adjust this according to the memory you need
-#SBATCH --output=slurm-stbayes-07.out
+#SBATCH --output=slurm-stbayes-OpenCL-01.out
 
 # replace USER and EXPERIMENT_NAME with what you want
 WDIR=/scratch/rmansbac/TEST_AGGREGATES/aggregating-peptides
@@ -48,6 +48,8 @@ pip install --no-index scikit-learn
 pip install --no-index torch
 pip install --no-index insane
 pip install --no-index botorch
+
+cd $WDIR
 
 echo "starting single bayesopt smoke test job"
 python scripts/main_driver.py --wdir $WDIR --params_file $paramsFile --use_bayes_optimization --smoke_test

@@ -43,6 +43,9 @@ pip install --no-index mdtraj
 pip install --no-index scikit-learn
 pip install --no-index torch
 pip install --no-index insane
+
+cd $WDIR
+
 echo "starting single CG test job"
 python scripts/driver_batch_sequences.py --input_file $inputFile --wdir $WDIR --params_file $paramsFile --n_jobs 1
 rm -r $TEMPDIR

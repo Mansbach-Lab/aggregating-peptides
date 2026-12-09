@@ -23,7 +23,7 @@ module load gromacs/2026.1 openmm/8.5.2
 
 pip install --no-index --upgrade pip
 pip install --no-index -r ~/aggregating-peptides.reqs
-
+cd $WDIR
 echo "starting test job"
 python scripts/driver_import_only.py
 #python scripts/driver_batch_sequences.py --input_file $inputFile --wdir $WDIR --smoke_test --params_file $paramsFile --n_jobs 1

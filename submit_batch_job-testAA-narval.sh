@@ -41,6 +41,9 @@ pip install --no-index parmed
 pip install --no-index mdtraj
 pip install --no-index scikit-learn
 pip install --no-index torch
+
+cd $WDIR
+
 echo "starting single AA test job"
 python scripts/driver_batch_sequences.py --input_file $inputFile --wdir $WDIR --params_file $paramsFile --n_jobs 1
 rm -r $SLURM_TMPDIR/env
