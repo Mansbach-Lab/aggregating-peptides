@@ -300,7 +300,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     logging.info(f"finished npt production run.")
 
     ##########################################
-    # Step 4: Run analysis
+    # Step 4: Fix PBCs and Run analysis 
     ##########################################
     trajFile=f"{jobName}npt_production_system_traj.dcd"
     if params["neutralize_termini"]:
@@ -309,20 +309,24 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
         topFile = f"{jobName}solvated_system._pbcFixed.pdb"
     trajFilePBC=f"{jobName}npt_production_system_traj_pbcFixed.dcd"
     
-    # script_fix_pbcs = Path("scripts/fix_pbcs.py")
-    # subprocess.run([
-    #     sys.executable,  # Use the current Python interpreter
-    #     str(script_fix_pbcs),
-    #     "--input",  str(Path(wDir) / trajFile),
-    #     "--output", str(Path(wDir) / trajFilePBC),
-    #     "--topology", str(Path(wDir) / topFile)
-    # ], check=True)
     fix_pdb_periodic_boundaries_and_save(
                       str(Path(wDir) / trajFile), 
                       str(Path(wDir) / trajFilePBC), 
         topology_file=str(Path(wDir) / topFile), 
         protein_only=False          # don't remove solvent. 
     )
+
+    if params["save_full_system_traj"]:
+        _trajFullFile    = f"{jobName}npt_production_system_full_traj.dcd"
+        _topFullFile     = f"{jobName}npt_production_system_full_top.pdb"
+        _trajPBCFullFile = f"{jobName}npt_production_system_full_traj_pbcFixed.dcd"
+        fix_pdb_periodic_boundaries_and_save(
+                        str(Path(wDir) / _trajFullFile), 
+                        str(Path(wDir) / _trajPBCFullFile), 
+            topology_file=str(Path(wDir) / _topFullFile), 
+            protein_only=False          # don't remove solvent. 
+        )
+        logging.info(f"Fixing PBCs of full system trajectory and saving as")
 
     _top_fpath  = str(Path(wDir) / f"{pep_id}_parallel.pdb")
     _traj_fpath = str(Path(wDir) / trajFilePBC)
