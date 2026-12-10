@@ -48,17 +48,18 @@
     "salt_concentration": 0.15,
     "temperature": 310,
     "pressure": 1.0,
-    "hydrogen_mass": null,
-    "time_step": 2,
-    "total_npt_time": 2.0, 
+    "hydrogen_mass": 3.0,
+    "time_step": 4,
+    "total_npt_time": 20.0, 
     "temperature_coupling": 1.0,
     "nonbonded_cutoff": 1.2,
     "output_frequency": 1000,
     "box_padding": -1.0,
     "platform": "CUDA",
     "random_seed":42,
-    "neutralize_termini":"n"
+    "neutralize_termini":"y",
+    "save_full_system_traj": true
   },
-  "USE_AA":"n",
+  "USE_AA":"y",
   "jobname":"singleseq"
 }
