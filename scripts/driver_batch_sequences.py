@@ -207,73 +207,46 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
         )
         logging.info(f"Created OpenMM Simulation object for {jobName} with neutralized termini.")
 
-    new_stuff = True
-    if new_stuff:
-        logging.info("Using new path for equilibration")
-        params["pdb_file"] =  inputFile
-        params["input_dir"] =  wDir
-        params["output_dir"] =  wDir
-        params["job_name"] =  jobName
-        if not params['job_name'].endswith("_"):
-            params['job_name'] += "_"
+    logging.info("performing equilibration")
+    params["pdb_file"] =  inputFile
+    params["input_dir"] =  wDir
+    params["output_dir"] =  wDir
+    params["job_name"] =  jobName
+    if not params['job_name'].endswith("_"):
+        params['job_name'] += "_"
 
-        params["platform_name"] =  params["platform"]
-        # params["params_file"] =  "params.json",
-        params["random_seed"] =  str(randomSeed)
-        #params["nvt_equilibration_time"] = 50*omm_unit.picoseconds
-        #params["npt_equilibration_time"] = 50*omm_unit.picoseconds
-        params["restraint_force_magnitude"] = 10.0
-        # with open(args.params_file) as fobj:
-        #     loaded_params_file = json.load(fobj)
+    params["platform_name"] =  params["platform"]
+    params["random_seed"] =  str(randomSeed)
+    params["restraint_force_magnitude"] = 10.0
 
-        # for k, v in loaded_params_file.items():
-        #     params[k] = v
-        # params["params_file"] = args.params_file
+    os.makedirs(params["output_dir"], exist_ok=True)
 
-        os.makedirs(params["output_dir"], exist_ok=True)
+    pdb_file = inputFile
+    prefix = ""
+    log_dir = os.path.join(params["output_dir"], "logs/")
+    os.makedirs(log_dir, exist_ok=True)
 
-        # pdb_file    = args.pdb_file
-        pdb_file = inputFile
-        prefix = ""
-        log_dir = os.path.join(params["output_dir"], "logs/")
-        os.makedirs(log_dir, exist_ok=True)
-
-        today = datetime.datetime.now()
-        logfilename = f"{pdb_file}-sim.log"
-        logging.basicConfig(
-            filename= os.path.join(log_dir,logfilename),
-            filemode='a',
-            format='%(asctime)s,%(msecs)d %(name)s %(levelname)s %(message)s',
-            datefmt="%Y-%m-%d,%H:%M:%S",
-            level=logging.INFO
-        )
-        logging.info(f"==================================== Job {pdb_file} ID  ====================================")
-        logging.info("Starting equilibration...")
-        
-        pdb = PDBFile(
-            os.path.join(params[ "input_dir"], pdb_file)
-        )
-        if params["neutralize_termini"]:
-            simulation = run_equilibration(pdb, params=params, simulation_obj=simulation)
-        else:
-            simulation = run_equilibration(pdb, params=params)
-
-        # new_stuff done
+    today = datetime.datetime.now()
+    logfilename = f"{pdb_file}-sim.log"
+    logging.basicConfig(
+        filename= os.path.join(log_dir,logfilename),
+        filemode='a',
+        format='%(asctime)s,%(msecs)d %(name)s %(levelname)s %(message)s',
+        datefmt="%Y-%m-%d,%H:%M:%S",
+        level=logging.INFO
+    )
+    logging.info(f"==================================== Job {pdb_file} ID  ====================================")
+    logging.info("Starting equilibration...")
+    
+    pdb = PDBFile(
+        os.path.join(params[ "input_dir"], pdb_file)
+    )
+    if params["neutralize_termini"]:
+        simulation = run_equilibration(pdb, params=params, simulation_obj=simulation)
     else:
-        logging.info("Performing old equilibration with default file params.json")
-        script_equilibration = Path("scripts/run_equilibration.py")
-        subprocess.run([
-            sys.executable,  # Use the current Python interpreter
-            str(script_equilibration),
-            "--pdb_file", inputFile,
-            "--input_dir", wDir,
-            "--output_dir", wDir,
-            "--job_name", jobName,
-            "--platform_name", params["platform"],
-            "--params_file", "params.json",
-            "--random_seed", str(randomSeed)
-        ])
+        simulation = run_equilibration(pdb, params=params)
 
+x
     ##########################################
     # Step 3: Run production
     ##########################################
