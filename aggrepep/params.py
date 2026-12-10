@@ -116,6 +116,7 @@ AA_SCHEMA: dict[str, tuple] = {
     "npt_equilibration_time":   (_to_float, 0.1,             "ns"),
     "total_npt_time":           (_to_float, 100.0,           "ns of unrestrained NPT production"),
     "output_frequency":         (_to_int,   1000,            "steps between saved frames / state lines"),
+    "save_full_system_traj":    (_to_bool,  False,           "True = save the full system trajectory (DCD)"),
     "restraint_force_magnitude": (_to_float, 10.0,           "kcal/mol/A^2, positional restraint during equilibration"),
     "box_padding":              (_to_float, -1.0,            "nm; <0 = use the box written by sequence_to_structure"),
     "platform":                 (_to_str,   "CUDA",          "OpenMM platform: CUDA | OpenCL | HIP | CPU | Reference"),
