@@ -26,9 +26,12 @@ import MDAnalysis as mda
 
 from openmm import unit as omm_unit
 from openmm.app import PDBFile
+from aggrepep.params import load_params, load_config, save_resolved_params
 from aggrepep.equilibration import run_equilibration
+from aggrepep.solvent_tools import remove_intersheet_ions_psf, remove_intersheet_waters_psf
 from aggrepep.openmm_helpers import npt_production_run, make_simulation_from_psf
 from aggrepep.martini_simulation import run_martini_simulation
+
 from aggrepep.coagulation_theory import analyze_aggregation_trajectory
 from aggrepep.analysis import (
     compute_beta_content_score, 
@@ -36,11 +39,8 @@ from aggrepep.analysis import (
     compute_aggregation_propensity_sasa,
     compute_aggregation_propensity_sasa_mdt
 )
-from aggrepep.params import load_params, load_config, save_resolved_params
 from aggrepep.morphology import analyze_aggregate_shapes
-
-def args_parser():
-    pass
+from aggrepep.openmm_helpers import fix_pdb_periodic_boundaries_and_save
 
 def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params,
                               replica_id=1):
@@ -182,8 +182,24 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
         params["box_dimensions"] = (lx, ly, lz)
         logging.info(f"Neutralized termini requested. Box dimensions read from assembly.box")
 
-        _psf_file_name = str(Path(wDir) / "assembly.psf")
-        _pdb_file_name = str(Path(wDir) / "assembly.pdb") # used to use jobName.pdb/.psf
+        box = np.loadtxt(str(Path(wDir) / "assembly.box"))
+
+        remove_intersheet_ions_psf(
+            str(Path(wDir)/"assembly.psf"), 
+            str(Path(wDir)/"assembly.pdb"), 
+            box,
+            str(Path(wDir)/"assembly_ionsout.pdb")
+        )
+        remove_intersheet_waters_psf(
+            str(Path(wDir)/"assembly.psf"), 
+            str(Path(wDir)/"assembly_ionsout.pdb"), 
+            box,
+            str(Path(wDir)/"assembly_dry.psf"), 
+            str(Path(wDir)/"assembly_dry.pdb")
+        )
+        
+        _psf_file_name = str(Path(wDir) / "assembly_dry.psf")
+        _pdb_file_name = str(Path(wDir) / "assembly_dry.pdb") 
         simulation = make_simulation_from_psf(
             psf_topfile=_psf_file_name,
             pdb_crdfile=_pdb_file_name,
@@ -291,19 +307,25 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
         topFile = f"{jobPrefix}.pdb"   # e.g. mj1_parallel.pdb
     else:
         topFile = f"{jobName}solvated_system._pbcFixed.pdb"
-    trajFileNW=f"{jobName}npt_production_system_traj_pbcFixed.dcd"
+    trajFilePBC=f"{jobName}npt_production_system_traj_pbcFixed.dcd"
     
-    script_fix_pbcs = Path("scripts/fix_pbcs.py")
-    subprocess.run([
-        sys.executable,  # Use the current Python interpreter
-        str(script_fix_pbcs),
-        "--input",  str(Path(wDir) / trajFile),
-        "--output", str(Path(wDir) / trajFileNW),
-        "--topology", str(Path(wDir) / topFile)
-    ], check=True)
+    # script_fix_pbcs = Path("scripts/fix_pbcs.py")
+    # subprocess.run([
+    #     sys.executable,  # Use the current Python interpreter
+    #     str(script_fix_pbcs),
+    #     "--input",  str(Path(wDir) / trajFile),
+    #     "--output", str(Path(wDir) / trajFilePBC),
+    #     "--topology", str(Path(wDir) / topFile)
+    # ], check=True)
+    fix_pdb_periodic_boundaries_and_save(
+                      str(Path(wDir) / trajFile), 
+                      str(Path(wDir) / trajFilePBC), 
+        topology_file=str(Path(wDir) / topFile), 
+        protein_only=False          # don't remove solvent. 
+    )
 
     _top_fpath  = str(Path(wDir) / f"{pep_id}_parallel.pdb")
-    _traj_fpath = str(Path(wDir) / trajFileNW)
+    _traj_fpath = str(Path(wDir) / trajFilePBC)
 
     # compute frames per ns for analysis functions
     dt_fs = simulation.integrator.getStepSize().value_in_unit(omm_unit.femtoseconds)
