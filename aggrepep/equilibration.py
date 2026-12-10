@@ -12,6 +12,7 @@ from .openmm_helpers import save_system_to_xml, \
     add_backbone_posres, \
     change_protonation_batch, \
     get_platform
+from .solvent_tools import remove_intersheet_waters_modeller, remove_intersheet_ions_modeller
 
 import time
 import os
@@ -323,6 +324,11 @@ def run_equilibration(pdb, params=None, simulation_obj=None):
                 params["output_dir"], 
                 params["job_name"] + "solvated_system.pdb"
             )
+
+            logging.info(f"Removing intersheet waters from the solvated system...")
+            remove_intersheet_ions_modeller(  modeller)
+            remove_intersheet_waters_modeller(modeller)
+
             logging.info(f"Saving initial, solvated system to: {solvated_system_fpath}")
             PDBFile.writeFile(
                 modeller.topology, 
