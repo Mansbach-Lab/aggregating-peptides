@@ -543,6 +543,9 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
     state_output_fname = params["job_name"] + "state_production.csv"
     dcd_fname          = params["job_name"] + "npt_production_system.dcd"
     dcd_traj_fname     = params["job_name"] + "npt_production_system_traj.dcd"
+    
+    dcd_full_traj_fname = params["job_name"] + "npt_production_system_full_traj.dcd"
+    full_top_fname      = params["job_name"] + "npt_production_system_full_top.pdb"
 
     total_n_production_time = params["total_npt_time"] # ns
     logging.info(f"Got NPT time of {total_n_production_time}")
@@ -648,6 +651,27 @@ def npt_production_run(system_pdb:pdbfile.PDBFile, params:dict, simulation_obj:S
     simulation.reporters.append(
         _dcd_reporter
     )
+
+    # full system: protein + water + ions
+    if params["save_full_system_traj"]:
+        full_every = report_every_X_steps
+        _full_fpath = os.path.join(output_dir, dcd_full_traj_fname)
+        simulation.reporters.append(
+            DCDReporter(
+                _full_fpath, 
+                full_every, 
+                append=os.path.exists(_full_fpath),
+                enforcePeriodicBox=True
+            )
+        )
+
+        # topology to load it with (same atoms, same order as the simulation)
+        _full_top = os.path.join(output_dir, full_top_fname)
+        if not os.path.exists(_full_top):
+            _pos = simulation.context.getState(getPositions=True, enforcePeriodicBox=True).getPositions()
+            with open(_full_top, "w") as fh:
+                PDBFile.writeFile(simulation.topology, _pos, fh, keepIds=True)
+
     # state reporter 
     _state_fpath = os.path.join(output_dir, state_output_fname) 
     if os.path.exists(_state_fpath):
