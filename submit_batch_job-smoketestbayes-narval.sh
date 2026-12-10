@@ -1,18 +1,18 @@
 #!/bin/bash
 #SBATCH --job-name=testbayes 	 # adjust this for yourself 
 #SBATCH --account=ctb-rmansbac   # adjust this to match the accounting group you are using to submit jobs
-#SBATCH --time=0-02:20:00        # adjust this to match the walltime of your job
+#SBATCH --time=0-02:30:00        # adjust this to match the walltime of your job
 #SBATCH --cpus-per-task=1        # number of cpus needed
 #SBATCH --gpus=a100_1g.5gb:1            # gpus needed
 #SBATCH --mem=20G                # adjust this according to the memory you need
-#SBATCH --output=slurm-stbayes-OpenCL-01.out
+#SBATCH --output=slurm-stbayes-OpenCL-08.out
 
 # replace USER and EXPERIMENT_NAME with what you want
 WDIR=/scratch/rmansbac/TEST_AGGREGATES/aggregating-peptides
 
 paramsFile="params-bo-design.json"
 
-TEMPDIR=$WDIR/tempSTBO
+TEMPDIR=$WDIR/tempSTBO01
 echo "wdir="$WDIR
 echo "paramsFile="$paramsFile
 echo "inputFile="$inputFile
@@ -49,7 +49,7 @@ pip install --no-index torch
 pip install --no-index insane
 pip install --no-index botorch
 
-cd $WDIR
+#cd $WDIR
 
 echo "starting single bayesopt smoke test job"
 python scripts/main_driver.py --wdir $WDIR --params_file $paramsFile --use_bayes_optimization --smoke_test

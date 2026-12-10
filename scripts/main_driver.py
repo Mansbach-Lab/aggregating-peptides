@@ -273,6 +273,10 @@ def main(params):
     USE_AA = False
     N_ITERATIONS = params["bayesian_optimization"]["iterations"] #len(pep_ids)
     
+    if SMOKE_TEST:
+        N_ITERATIONS=10
+        logging.info(f"restricting to 10 iterations for smoke-testing")
+
     ################################################
     # load generative model
     ################################################
@@ -356,10 +360,17 @@ def main(params):
                 seq = seq[0]
             
             if SMOKE_TEST:
-                USE_AA=False
+                if not i%5:
+                    USE_AA=True
+                    print("forcing high-fidelity")
+                    logging.info("hardcoded forcing of high-fidelity")
+                else:
+                    USE_AA=False
+                    print("forcing low-fidelity")
+                    logging.info("hardcoded forcing of low-fidelity")
                 seq = "KGNITINITI"
-                print("forcing high-fidelity")
-                logging.info("hardcoded forcing of high-fidelity")
+                #print("forcing high-fidelity")
+                #logging.info("hardcoded forcing of high-fidelity")
                 logging.info(f"Using hard-coded mj seq-variant as smoke test sequence=KGNITINITI")
 
             logging.info(f"BO iteration {i+1}/{N_ITERATIONS} | decoded sequence = {seq}.")
@@ -397,7 +408,8 @@ def main(params):
             _params["params_file"] = params["params_file"]
             _params["neutral_nterminus"] = params["neutral_nterminus"]
             _params["neutral_cterminus"] = params["neutral_cterminus"]
-
+            prodtime = _params["total_npt_time"]
+            logging.info(f"smoke test production time set to {prodtime}")
             _replica_id = 1
             _odir = _odir / "cg" / f"replica-{_replica_id}"
             os.makedirs(_odir, exist_ok=True)
@@ -508,5 +520,7 @@ if __name__=="__main__":
     )
     logging.info(f"=================== Starting main loop {smoke_test=}===================")
     logging.info(f"")
-
+    npttcg = params["coarse_grained_martini"]["total_npt_time"]
+    npttaa = params["all_atom_simulation"]["total_npt_time"]
+    logging.info(f"Currently the total_npt_time is {npttcg} for CG sims and {npttaa} for atomistic ones")
     main(params)
