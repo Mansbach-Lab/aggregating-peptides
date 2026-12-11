@@ -39,14 +39,11 @@ uv venv my-env-name
 ```
 
 ### Activate the environment
-Once the environment is created, you may have to activate it. There are two ways of doing so:
-```
-uv my-env-name
-```
-or 
+Once the environment is created, you will have to activate it:
 ```
 source my-env-name/bin/activate
 ```
+(e.g. if the default environment name '.venv' was used, source .venv/bin/activate)
 
 ### Grab additional dependencies
 martini_openmm and PDBFixer are not available on pypi. One option is to make a directory called 'additional-repos', and git clone martini_openmm and PDBFixer into that directory. Then pip install them:
