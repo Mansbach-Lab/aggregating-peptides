@@ -138,6 +138,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     ##################################################
     # Step 1: build structure from sequence using sequence_to_structure.py    
     # ##################################################
+    logging.info("Step 1: build structure from sequence")
     if params["neutralize_termini"]:
         _args = [
             "--sequence", sequence,
@@ -166,6 +167,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     ##########################################
     # Step 2: Run equilibation: energy min, nvt and npt equilibrations
     ##########################################
+    logging.info("Step 2: Run equilibration")
     randomSeed=42+int(replica_id)
     jobPrefix=f"{pep_id}_parallel"
     jobName=f"{jobPrefix}_rs{randomSeed}"
@@ -176,11 +178,12 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     # pathway because the termini aren't immediately part of 
     # openmm forcefield objects
     if params["neutralize_termini"]:
+        logging.info(f"Neutralized termini requested. Box dimensions read from assembly.box")
+        
         _box_file = str(Path(wDir) / f"assembly.box")
         with open(_box_file, "r") as fh:
             lx, ly, lz = (float(v) for v in fh.read().split())
         params["box_dimensions"] = (lx, ly, lz)
-        logging.info(f"Neutralized termini requested. Box dimensions read from assembly.box")
 
         box = np.loadtxt(str(Path(wDir) / "assembly.box"))
 
@@ -207,7 +210,6 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
         )
         logging.info(f"Created OpenMM Simulation object for {jobName} with neutralized termini.")
 
-    logging.info("performing equilibration")
     params["pdb_file"] =  inputFile
     params["input_dir"] =  wDir
     params["output_dir"] =  wDir
@@ -236,7 +238,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
         level=logging.INFO
     )
     logging.info(f"==================================== Job {pdb_file} ID  ====================================")
-    logging.info("Starting equilibration...")
+    logging.info("Starting equilibration run...")
     
     pdb = PDBFile(
         os.path.join(params[ "input_dir"], pdb_file)
@@ -245,11 +247,11 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
         simulation = run_equilibration(pdb, params=params, simulation_obj=simulation)
     else:
         simulation = run_equilibration(pdb, params=params)
-
-x
+        
     ##########################################
     # Step 3: Run production
     ##########################################
+    logging.info("Step 3: Run production")
     jobName=f"{jobPrefix}_rs{randomSeed}_"
 
     if params["neutralize_termini"]:
@@ -258,7 +260,7 @@ x
         inputFile=f"{jobName}solvated_system._pbcFixed.pdb"
 
     checkpointFile=f"{jobName}nvt_npt_equilibrated_system.xml"
-    #paramsFile="params.json"
+
     params["job_name"] = f"{jobPrefix}_rs{randomSeed}_"
     params["output_dir"] = out_dir
     params[ "input_dir"] = out_dir
@@ -275,6 +277,8 @@ x
     ##########################################
     # Step 4: Fix PBCs and Run analysis 
     ##########################################
+    logging.info("Step 4: Fix PBCs and Run analysis")
+    
     trajFile=f"{jobName}npt_production_system_traj.dcd"
     if params["neutralize_termini"]:
         topFile = f"{jobPrefix}.pdb"   # e.g. mj1_parallel.pdb
