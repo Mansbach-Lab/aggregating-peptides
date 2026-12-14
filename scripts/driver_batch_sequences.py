@@ -27,6 +27,7 @@ import MDAnalysis as mda
 from openmm import unit as omm_unit
 from openmm.app import PDBFile
 from aggrepep.params import load_params, load_config, save_resolved_params
+from aggrepep.sequence_to_structure import build_structure
 from aggrepep.equilibration import run_equilibration
 from aggrepep.solvent_tools import remove_intersheet_ions_psf, remove_intersheet_waters_psf
 from aggrepep.openmm_helpers import npt_production_run, make_simulation_from_psf
@@ -54,16 +55,24 @@ def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params,
     ##################################################
     # Step 1: build structure from sequence using sequence_to_structure.py    
     ###################################################
-    _output_fmt = "pdb"
-    sequence_to_conformation_script = Path("scripts/sequence_to_structure.py")
-    subprocess.run([
-        sys.executable,  # Use the current Python interpreter
-        str(sequence_to_conformation_script),
-        "--sequence", sequence,
-        "--sequence_id", pep_id,
-        "--arrangement", params["arrangement"],
-        "--output_dir", str(out_dir),
-    ], check=True)
+    # _output_fmt = "pdb"
+    # sequence_to_conformation_script = Path("scripts/sequence_to_structure.py")
+    # subprocess.run([
+    #     sys.executable,  # Use the current Python interpreter
+    #     str(sequence_to_conformation_script),
+    #     "--sequence", sequence,
+    #     "--sequence_id", pep_id,
+    #     "--arrangement", params["arrangement"],
+    #     "--output_dir", str(out_dir),
+    # ], check=True)
+    structure_results = build_structure(
+        sequence=sequence,
+        sequence_id=pep_id,
+        arrangement=params["arrangement"],
+        output_dir=str(out_dir),
+        build_stacked_sheets=False,
+        neutralize_termini=False # done in the martini setup script instead
+    )
 
     ###################################################
     # Step 2: set up the CG PW simulation
@@ -71,7 +80,7 @@ def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params,
     logging.info(f"Setting up CG PW simulation for peptide {pep_id} in {out_dir}")
     logging.info(f"{params['neutral_nterminus']=} | {params['neutral_cterminus']=}")
     cg_pw_setup_script = Path("bash_scripts/coarse_grain_pw_setup.sh")
-    _monomer_pdb = f"{pep_id}.pdb"
+    _monomer_pdb = structure_results["pdb"] #f"{pep_id}.pdb"
     _seq_length = len(sequence)
     _nmol=params.get("nmol", 64)
     _boxL=params.get("box_L",13.3)
@@ -107,7 +116,7 @@ def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params,
         top=Path(out_dir) / "system.top",
         wdir=out_dir,
         params=params,
-        polarizable_water=True,     # was --pw before
+        polarizable_water=True,
     )
 
     ###################################################
@@ -126,9 +135,6 @@ def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params,
     for k, v in aggregation_results.items():
         results[k] = v
 
-    # with open(Path(out_dir) / "analysis_results.json", "w") as f:
-    #     json.dump(aggregation_results, f, indent=4)
-
     return results
 
 
@@ -139,70 +145,82 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     # Step 1: build structure from sequence using sequence_to_structure.py    
     # ##################################################
     logging.info("Step 1: build structure from sequence")
-    if params["neutralize_termini"]:
-        _args = [
-            "--sequence", sequence,
-            "--sequence_id", pep_id,
-            "--arrangement", params["arrangement"],
-            "--output_dir", str(out_dir),
-            "--build_stacked_sheets",
-            "--neutralize_termini"    
-        ]
-    else:
-        _args = [
-            "--sequence", sequence,
-            "--sequence_id", pep_id,
-            "--arrangement", params["arrangement"],
-            "--output_dir", str(out_dir),
-            "--build_stacked_sheets",
-        ]
+    # if params["neutralize_termini"]:
+    #     _args = [
+    #         "--sequence", sequence,
+    #         "--sequence_id", pep_id,
+    #         "--arrangement", params["arrangement"],
+    #         "--output_dir", str(out_dir),
+    #         "--build_stacked_sheets",
+    #         "--neutralize_termini"    
+    #     ]
+    # else:
+    #     _args = [
+    #         "--sequence", sequence,
+    #         "--sequence_id", pep_id,
+    #         "--arrangement", params["arrangement"],
+    #         "--output_dir", str(out_dir),
+    #         "--build_stacked_sheets",
+    #     ]
 
-    _output_fmt = "pdb"
-    sequence_to_conformation_script = Path("scripts/sequence_to_structure.py")
-    subprocess.run([
-        sys.executable,  # Use the current Python interpreter
-        str(sequence_to_conformation_script)] + _args, 
-        check=True)
+    # _output_fmt = "pdb"
+    # sequence_to_conformation_script = Path("scripts/sequence_to_structure.py")
+    # subprocess.run([
+    #     sys.executable,  # Use the current Python interpreter
+    #     str(sequence_to_conformation_script)] + _args, 
+    #     check=True)
+    
+    # returns dict of filenames
+    #  'pdb', 'psf', 'assembly_pdb', 'assembly_psf', 'assembly_box'
+    structure_results = build_structure(
+        sequence=sequence,
+        sequence_id=pep_id,
+        arrangement=params["arrangement"],
+        output_dir=str(out_dir),
+        build_stacked_sheets=True,
+        neutralize_termini=params["neutralize_termini"]
+    )
 
     ##########################################
     # Step 2: Run equilibation: energy min, nvt and npt equilibrations
     ##########################################
     logging.info("Step 2: Run equilibration")
     randomSeed=42+int(replica_id)
-    jobPrefix=f"{pep_id}_parallel"
+    jobPrefix=structure_results['pdb'].split('.')[0] #f"{pep_id}_parallel"
     jobName=f"{jobPrefix}_rs{randomSeed}"
     wDir=out_dir
-    inputFile=f"{jobPrefix}.pdb"
+    inputFile=structure_results['pdb'] #f"{jobPrefix}.pdb"
 
     # Termini neutralization requires different simulation building
     # pathway because the termini aren't immediately part of 
     # openmm forcefield objects
     if params["neutralize_termini"]:
         logging.info(f"Neutralized termini requested. Box dimensions read from assembly.box")
-        
-        _box_file = str(Path(wDir) / f"assembly.box")
+        _assembly_prefix = structure_results["assembly_psf"].split(".")[0]
+
+        _box_file = str(Path(wDir) / structure_results['assembly_box'])
         with open(_box_file, "r") as fh:
             lx, ly, lz = (float(v) for v in fh.read().split())
         params["box_dimensions"] = (lx, ly, lz)
 
-        box = np.loadtxt(str(Path(wDir) / "assembly.box"))
+        box = np.loadtxt(_box_file)
 
         remove_intersheet_ions_psf(
-            str(Path(wDir)/"assembly.psf"), 
-            str(Path(wDir)/"assembly.pdb"), 
+            str(Path(wDir)/structure_results["assembly_psf"]), 
+            str(Path(wDir)/structure_results["assembly_pdb"]), 
             box,
-            str(Path(wDir)/"assembly_ionsout.pdb")
+            str(Path(wDir)/f"{_assembly_prefix}_ionsout.pdb")
         )
         remove_intersheet_waters_psf(
-            str(Path(wDir)/"assembly.psf"), 
-            str(Path(wDir)/"assembly_ionsout.pdb"), 
+            str(Path(wDir)/structure_results["assembly_psf"]), 
+            str(Path(wDir)/f"{_assembly_prefix}_ionsout.pdb"), 
             box,
-            str(Path(wDir)/"assembly_dry.psf"), 
-            str(Path(wDir)/"assembly_dry.pdb")
+            str(Path(wDir)/f"{_assembly_prefix}_noWbw.psf"), 
+            str(Path(wDir)/f"{_assembly_prefix}_noWbw.pdb")
         )
         
-        _psf_file_name = str(Path(wDir) / "assembly_dry.psf")
-        _pdb_file_name = str(Path(wDir) / "assembly_dry.pdb") 
+        _psf_file_name = str(Path(wDir) / f"{_assembly_prefix}_noWbw.psf")
+        _pdb_file_name = str(Path(wDir) / f"{_assembly_prefix}_noWbw.pdb") 
         simulation = make_simulation_from_psf(
             psf_topfile=_psf_file_name,
             pdb_crdfile=_pdb_file_name,
@@ -211,7 +229,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
         logging.info(f"Created OpenMM Simulation object for {jobName} with neutralized termini.")
 
     params["pdb_file"] =  inputFile
-    params["input_dir"] =  wDir
+    params[ "input_dir"] =  wDir
     params["output_dir"] =  wDir
     params["job_name"] =  jobName
     if not params['job_name'].endswith("_"):
@@ -305,7 +323,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
         )
         logging.info(f"Fixing PBCs of full system trajectory and saving as")
 
-    _top_fpath  = str(Path(wDir) / f"{pep_id}_parallel.pdb")
+    _top_fpath  = str(Path(wDir) / structure_results["pdb"])
     _traj_fpath = str(Path(wDir) / trajFilePBC)
 
     # compute frames per ns for analysis functions
