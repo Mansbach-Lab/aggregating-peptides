@@ -1395,7 +1395,7 @@ def _check_for_overlap_vdwradii(topology, positions, chain1, chain2, tolerance=0
     _vdwradii_angstroms = tables.vdwradii #angstroms
 
     _struct = pmd.openmm.load_topology(topology, xyz=_coords)
-    _universe = mda.Universe(_struct)
+    _universe = mda.Universe(_struct, to_guess=())
 
     _chain1_atomgroup = _universe.select_atoms(f"chainID {chain1}")
     _chain2_atomgroup = _universe.select_atoms(f"chainID {chain2}")
