@@ -71,7 +71,7 @@ def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params,
         arrangement=params["arrangement"],
         output_dir=str(out_dir),
         build_stacked_sheets=False,
-        neutralize_termini=False # done in the martini setup script instead
+        change_termini=False # done in the martini setup script instead
     )
 
     ###################################################
@@ -178,7 +178,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
         arrangement=params["arrangement"],
         output_dir=str(out_dir),
         build_stacked_sheets=True,
-        neutralize_termini=params["neutralize_termini"]
+        change_termini=params["neutralize_termini"]
     )
 
     ##########################################
@@ -301,7 +301,8 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     if params["neutralize_termini"]:
         topFile = f"{jobPrefix}.pdb"   # e.g. mj1_parallel.pdb
     else:
-        topFile = f"{jobName}solvated_system._pbcFixed.pdb"
+        topFile = f"{jobPrefix}.pdb"   # e.g. mj1_parallel.pdb
+        # topFile = f"{jobName}solvated_system._pbcFixed.pdb"
     trajFilePBC=f"{jobName}npt_production_system_traj_pbcFixed.dcd"
     
     fix_pdb_periodic_boundaries_and_save(
