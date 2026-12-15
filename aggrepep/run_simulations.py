@@ -313,7 +313,7 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
                       str(Path(wDir) / trajFile), 
                       str(Path(wDir) / trajFilePBC), 
         topology_file=str(Path(wDir) / topFile), 
-        protein_only=False          # don't remove solvent. 
+        protein_only=True          # don't remove solvent. 
     )
     #except:
     #    logging.warning("failed to save subsystem trajectory")
