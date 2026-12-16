@@ -17,6 +17,8 @@ import MDAnalysis as mda
 from openmm.app import PDBFile
 from aggrepep.openmm_helpers import npt_production_run
 
+from aggrepep.simulations import run_replicate, gpu_available
+
 from aggrepep.bayesian_optimization import MultiFidelityBO_Wu2019KG
 from aggrepep.generative_model import GenerativeModelWrapper
 
@@ -30,23 +32,7 @@ from aggrepep.analysis import (
     compute_aggregation_propensity_sasa_mdt
 )
 
-def args_parser():
-    pass
-
-def strip_terminal_oxt(in_pdb, out_pdb):
-    """Remove C-terminal carboxylate oxygens so martinize2 rebuilds the
-    terminus from its own modification. Safe to call in place (in==out)."""
-    drop = {"OXT", "OT1", "OT2"}
-    with open(in_pdb) as fh:
-        lines = fh.readlines()          # fully read first
-    with open(out_pdb, "w") as out:     # now safe to truncate
-        for L in lines:
-            if L.startswith(("ATOM", "HETATM")) and L[12:16].strip() in drop:
-                continue
-            out.write(L)
-    return out_pdb
-
-def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params, replica_id=1):
+def coarse_grained_pw_pathway_DEPRECATED(sequence, pep_id, out_dir, params, replica_id=1):
 
     shutil.copytree(params["force_field_path"], out_dir / "martini", dirs_exist_ok=True)
     params["replica_id"] = replica_id
@@ -120,7 +106,7 @@ def coarse_grained_pw_pathway(sequence, pep_id, out_dir, params, replica_id=1):
 
     return results
 
-def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
+def all_atom_pathway_DEPRECATED(sequence, pep_id, out_dir, params, replica_id=1):
     
 
     ##################################################
@@ -265,7 +251,6 @@ def main(params):
     sequences = ["KGSGSNITINITI"]
     params["accelerator"] = "OpenCL"
 
-    USE_BAYES_OPTIMIZATION = params["USE_BAYES_OPTIMIZATION"]
     SMOKE_TEST             = params["SMOKE_TEST"]
     USE_AA = False
     N_ITERATIONS = params["bayesian_optimization"]["iterations"] #len(pep_ids)
@@ -273,14 +258,12 @@ def main(params):
     ################################################
     # load generative model
     ################################################
-    if USE_BAYES_OPTIMIZATION:
-        generative_model = GenerativeModelWrapper(params["generative_model"], params["bayesian_optimization"])
+    generative_model = GenerativeModelWrapper(params["generative_model"], params["bayesian_optimization"])
 
     # encode initial dataset
-    if USE_BAYES_OPTIMIZATION:
-        df = pd.read_csv(params["bayesian_optimization"]["initial_dataset_fpath"])
-        train_x, train_y = encode_initial_data(df, generative_model)
-        train_x, train_obj = torch.from_numpy(train_x), torch.from_numpy(train_y)
+    df = pd.read_csv(params["bayesian_optimization"]["initial_dataset_fpath"])
+    train_x, train_y = encode_initial_data(df, generative_model)
+    train_x, train_obj = torch.from_numpy(train_x), torch.from_numpy(train_y)
 
 
     ################################################
@@ -289,23 +272,22 @@ def main(params):
     # and implements the BayesOpt logic
     # (except scoring the candidates, which is done below)
     ################################################
-    if USE_BAYES_OPTIMIZATION:
-        # train_x = torch.rand((2,6))  # 2 initial candidates, 5 design dimensions + 1 fidelity dimension
-        # train_x[0, -1] = 0.0  # low-fidelity candidate
-        # train_x[1, -1] = 1.0  # high-fidelity candidate
-        # train_obj = torch.tensor(
-        #     [
-        #         [25.82],  # low-fidelity score for candidate 1; mj10, SzalaMendyk2023 kf score
-        #         [0.9878 + 1.1592]   # high-fidelity score for candidate 2 ; mj11 0.9878 + 1.1592 (APcontact + APsasa)
-        #     ]
-        # )
-        logging.info(f"Initializing Bayesian Optimization with train_x: {train_x.shape} and train_obj: {train_obj.shape}")
-        BayesOpt = MultiFidelityBO_Wu2019KG(train_x, train_obj, params={"PROBLEM_DIM": 5, "SMOKE_TEST": SMOKE_TEST, "BATCH_SIZE": 1})
-        pep_id_prefix = "bo-peptide-"
-        if SMOKE_TEST:
-            pep_id_prefix = "smoke-test-peptide-"
-    else:
-        pep_id_prefix = "peptide-"
+    # train_x = torch.rand((2,6))  # 2 initial candidates, 5 design dimensions + 1 fidelity dimension
+    # train_x[0, -1] = 0.0  # low-fidelity candidate
+    # train_x[1, -1] = 1.0  # high-fidelity candidate
+    # train_obj = torch.tensor(
+    #     [
+    #         [25.82],  # low-fidelity score for candidate 1; mj10, SzalaMendyk2023 kf score
+    #         [0.9878 + 1.1592]   # high-fidelity score for candidate 2 ; mj11 0.9878 + 1.1592 (APcontact + APsasa)
+    #     ]
+    # )
+    logging.info(f"Initializing Bayesian Optimization with train_x: {train_x.shape} and train_obj: {train_obj.shape}")
+    
+    BayesOpt = MultiFidelityBO_Wu2019KG(train_x, train_obj, params={"PROBLEM_DIM": 5, "SMOKE_TEST": SMOKE_TEST, "BATCH_SIZE": 1})
+    
+    pep_id_prefix = "bo-peptide-"
+    if SMOKE_TEST:
+        pep_id_prefix = "smoke-test-peptide-"
 
 
     ################################################
@@ -320,46 +302,41 @@ def main(params):
     }
 
     for i in range(N_ITERATIONS):
-        if USE_BAYES_OPTIMIZATION:
-            new_latent_point, cost = BayesOpt.suggest()
-            new_scores = torch.empty((new_latent_point.shape[0], 1), dtype=torch.double)  # placeholder for scores of the new candidates
-            logging.info(f"{new_latent_point.shape} candidate(s) suggested by BO with cost {cost:.2f}")
+        new_latent_point, cost = BayesOpt.suggest()
+        new_scores = torch.empty((new_latent_point.shape[0], 1), dtype=torch.double)  # placeholder for scores of the new candidates
+        logging.info(f"{new_latent_point.shape} candidate(s) suggested by BO with cost {cost:.2f}")
 
-            cumulative_cost += cost
+        cumulative_cost += cost
 
-            pep_id = f"{pep_id_prefix}{i}"
-            # pep_id = pep_ids[i]
-            # seq    = sequences[i]
+        pep_id = f"{pep_id_prefix}{i}"
+        # pep_id = pep_ids[i]
+        # seq    = sequences[i]
 
-            if new_latent_point[0,BayesOpt.fidelity_col].item() >= 0.5:
-                USE_AA=True
-                logging.info(f"BO iteration {i+1}/{N_ITERATIONS} | Suggested high-fidelity evaluation")
-            else:
-                USE_AA=False
-                logging.info(f"BO iteration {i+1}/{N_ITERATIONS} | Suggested low-fidelity evaluation")
+        if new_latent_point[0,BayesOpt.fidelity_col].item() >= 0.5:
+            USE_AA=True
+            logging.info(f"BO iteration {i+1}/{N_ITERATIONS} | Suggested high-fidelity evaluation")
         else:
-            pep_id = pep_ids[i]
-            seq    = sequences[i]
+            USE_AA=False
+            logging.info(f"BO iteration {i+1}/{N_ITERATIONS} | Suggested low-fidelity evaluation")
 
         ################################################
         # Generate sequence from suggested latent point
         ################################################
-        if USE_BAYES_OPTIMIZATION:
-            _seq_latent_point = new_latent_point[:,:BayesOpt.fidelity_col]
-            _fidelity         = new_latent_point[:, BayesOpt.fidelity_col]
+        _seq_latent_point = new_latent_point[:,:BayesOpt.fidelity_col]
+        _fidelity         = new_latent_point[:, BayesOpt.fidelity_col]
 
-            seq = generative_model.decode_latent_point(_seq_latent_point.float())
-            if len(seq) == 1:
-                seq = seq[0]
-            
-            if SMOKE_TEST:
-                USE_AA=False
-                seq = "KGNITINITI"
-                print("forcing high-fidelity")
-                logging.info("hardcoded forcing of high-fidelity")
-                logging.info(f"Using hard-coded mj seq-variant as smoke test sequence=KGNITINITI")
+        seq = generative_model.decode_latent_point(_seq_latent_point.float())
+        if len(seq) == 1:
+            seq = seq[0]
+        
+        if SMOKE_TEST:
+            USE_AA=False
+            seq = "KGNITINITI"
+            print("forcing high-fidelity")
+            logging.info("hardcoded forcing of high-fidelity")
+            logging.info(f"Using hard-coded mj seq-variant as smoke test sequence=KGNITINITI")
 
-            logging.info(f"BO iteration {i+1}/{N_ITERATIONS} | decoded sequence = {seq}.")
+        logging.info(f"BO iteration {i+1}/{N_ITERATIONS} | decoded sequence = {seq}.")
 
         # logging.info(f"Processing peptide {pep_id} with sequence {seq}")
         logging.info(f"iteration {i+1}/{N_ITERATIONS} | Processing peptide {pep_id} with sequence {seq}")
@@ -431,23 +408,22 @@ def main(params):
         ################################################
         # if using BO, register new observation (candidate + score) and refit the model
         ################################################
-        if USE_BAYES_OPTIMIZATION:
-            logging.info("Registering new observation to BO and refitting model...")
-            # remember: the last column of new_latent_point is the fidelity level (0 for low-fidelity, 1 for high-fidelity)
-            BayesOpt.register_observations(new_latent_point, new_scores)
+        logging.info("Registering new observation to BO and refitting model...")
+        # remember: the last column of new_latent_point is the fidelity level (0 for low-fidelity, 1 for high-fidelity)
+        BayesOpt.register_observations(new_latent_point, new_scores)
 
-            bayesopt_results["sequences"].append( seq )
-            bayesopt_results["fidelity" ].append( _fidelity )
-            bayesopt_results["score"    ].append( new_scores.item() )
-            bayesopt_results["cumulative_cost"].append( cumulative_cost )
-            logging.info(f"BO iteration {i+1}/{N_ITERATIONS} | {seq=}, {_fidelity=},score={ new_scores.item() }, {cumulative_cost=}")
-            logging.info(f"BO iteration {i+1}/{N_ITERATIONS} | scores: {_kf_sigmoided=}, {_fibrality_sigmoided=}, {_apsasa=}, {_apcontact=}")
-    if USE_BAYES_OPTIMIZATION:
-        bo_jobname = params["bayesian_optimization"]["jobname"]
-        output_fpath = f"{params['wdir']}/{bo_jobname}_bo_results.pkl"
-        logging.info(f"writing BayesOpt results to {output_fpath}")
-        with open(output_fpath, "wb") as fobj:
-            pkl.dump(bayesopt_results, fobj)
+        bayesopt_results["sequences"].append( seq )
+        bayesopt_results["fidelity" ].append( _fidelity )
+        bayesopt_results["score"    ].append( new_scores.item() )
+        bayesopt_results["cumulative_cost"].append( cumulative_cost )
+        logging.info(f"BO iteration {i+1}/{N_ITERATIONS} | {seq=}, {_fidelity=},score={ new_scores.item() }, {cumulative_cost=}")
+        logging.info(f"BO iteration {i+1}/{N_ITERATIONS} | scores: {_kf_sigmoided=}, {_fibrality_sigmoided=}, {_apsasa=}, {_apcontact=}")
+    
+    bo_jobname = params["bayesian_optimization"]["jobname"]
+    output_fpath = f"{params['wdir']}/{bo_jobname}_bo_results.pkl"
+    logging.info(f"writing BayesOpt results to {output_fpath}")
+    with open(output_fpath, "wb") as fobj:
+        pkl.dump(bayesopt_results, fobj)
 
 
 if __name__=="__main__":
@@ -456,7 +432,6 @@ if __name__=="__main__":
     parser.add_argument("--wdir", required=True, help="Working directory path")
     parser.add_argument("--params_file", required=False, default=None, help="Path to JSON file containing parameters. Optional as parameters have defaults.")
     parser.add_argument("--smoke_test", action="store_true", help="Whether to run in smoke test mode (overrides parameters to use smaller numbers for quick testing)")
-    parser.add_argument("--use_bayes_optimization", action="store_true", help="Whether to use Bayesian Optimization to suggest peptide sequences, or just run through the input file sequentially")
     
     params = parser.parse_args()
     params = vars(params)
@@ -481,10 +456,6 @@ if __name__=="__main__":
         params["all_atom_simulation"]["SMOKE_TEST"] = True
         params["all_atom_simulation"]["total_npt_time"] = 2.0
 
-    if params["use_bayes_optimization"]:
-        params["USE_BAYES_OPTIMIZATION"] = True
-    else:
-        params["USE_BAYES_OPTIMIZATION"] = False
 
     smoke_test = params["SMOKE_TEST"]
 
