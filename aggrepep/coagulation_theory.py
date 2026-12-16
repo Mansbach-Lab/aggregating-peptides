@@ -140,10 +140,15 @@ def param_dependent_n_avg_cluster_analytic(kf,
         array of length N_frames containing the analytic estimates
         of the number-average cluster size at each time point
     """
+    # ensure kf is a float and length 1
+    if isinstance(kf, (list, np.ndarray)):
+        kf = float(kf[0])
+
     analytic_estimates = np.zeros((N_frames,))
     for _frame in range(0,N_frames,1):
         _t = _frame*(1/frames_per_ns)
-        analytic_estimates[_frame] = number_average_cluster_size_analytic(_t, c, kf,V=box_volume)
+        _n_avg_cluster_size = number_average_cluster_size_analytic(_t, c, kf, V=box_volume, n_chains=int(c*box_volume))
+        analytic_estimates[_frame] = _n_avg_cluster_size
     return analytic_estimates
 
 def fit_treat1990_to_coagulation_results(tvals,
@@ -231,7 +236,9 @@ def fit_treat1990_to_coagulation_results(tvals,
 
 def fit_szalamendyk2023_to_coagulation_results(tvals,
                                          coagulation_results, 
-                                         initial_concentration=75/(15*15*15), 
+                                         n_chains=75,
+                                         box_volume=15*15*15,
+                                         frames_per_ns=10,
                                          assume_monodisperse_initial=True
                                         ):
     """
@@ -246,9 +253,10 @@ def fit_szalamendyk2023_to_coagulation_results(tvals,
     coagulation_results: array-like
         Array of coagulation results (e.g. number-average cluster size, mu_1(t) ) 
         at the corresponding time values.
-    initial_concentration: float
-        The initial concentration of monomers in the system.
-        75 chains / (15 nm)^3 box volume = 0.0222 chains/nm^3
+    n_chains: int
+        Total number of chains in the system.
+    box_volume: float
+        Volume of the simulation box (nm^3).
     assume_monodisperse_initial: bool
         If True, assumes the initial condition is monodisperse (all monomers),
     
@@ -276,10 +284,12 @@ def fit_szalamendyk2023_to_coagulation_results(tvals,
 
     def objective(kf):
         # compute the analytic estimates for the given kf
-        analytic_estimates = param_dependent_n_avg_cluster_analytic(kf, c=initial_concentration, box_volume=15*15*15, N_frames=len(tvals), frames_per_ns=int(1000/100))
+        analytic_estimates = param_dependent_n_avg_cluster_analytic(kf, c=initial_concentration, box_volume=box_volume, N_frames=len(tvals), frames_per_ns=frames_per_ns)
         # compute the mean squared error between the analytic estimates and the coagulation results
         mse = np.mean((analytic_estimates - coagulation_results)**2)
         return mse
+
+    initial_concentration = n_chains / box_volume  
 
     # initial guess for kf
     kf_initial = 0.01
@@ -290,9 +300,9 @@ def fit_szalamendyk2023_to_coagulation_results(tvals,
     analytic_estimates_fitted = param_dependent_n_avg_cluster_analytic(
         kf_fitted, 
         c=initial_concentration, 
-        box_volume=15*15*15, 
+        box_volume=box_volume, 
         N_frames=len(tvals), 
-        frames_per_ns=int(1000/100)
+        frames_per_ns=frames_per_ns
     )
     ss_res = np.sum((analytic_estimates_fitted - coagulation_results)**2)
     ss_tot = np.sum((coagulation_results - np.mean(coagulation_results))**2)
@@ -374,12 +384,9 @@ def analyze_aggregation_trajectory(universe, sequence, frames_per_ns=10, params=
 
     seq = sequence
     _uni=universe
-    n_chains = len(_uni.select_atoms("not name W WP WM NA+ CL-").residues) // len(seq)
-
-    if params:
-        volume_nm3 = params.get("volume_nm3", 15*15*15)
-    else:
-        volume_nm3 = 15*15*15
+    # n_chains = len(_uni.select_atoms("not name W WP WM NA+ CL-").residues) // len(seq)
+    n_chains   = params["nmol"]
+    volume_nm3 = params["volume_nm3"]
     initial_concentration = n_chains/volume_nm3 # 75 chains in 15nm^3 box
 
     xframes = np.arange(0, len(_uni.trajectory), 1)
@@ -406,7 +413,9 @@ def analyze_aggregation_trajectory(universe, sequence, frames_per_ns=10, params=
     # fit using Treat (1990)
     ktreat, treat_intercept, r2_treat = fit_treat1990_to_coagulation_results(
         tvals, yvals, 
-        N_chains=n_chains
+        N_chains=n_chains,
+        box_volume=volume_nm3,
+        assume_monodisperse_initial=True
     )
     ktreat = ktreat.flatten()[0]
     ktreat_results = (ktreat, treat_intercept, r2_treat)
@@ -414,7 +423,10 @@ def analyze_aggregation_trajectory(universe, sequence, frames_per_ns=10, params=
     # fit using Szala-mendyk et al. (2023)
     k_SM, r2_SM = fit_szalamendyk2023_to_coagulation_results(
         tvals, yvals, 
-        initial_concentration=initial_concentration
+        n_chains=n_chains,
+        box_volume=volume_nm3,
+        frames_per_ns=frames_per_ns,
+        assume_monodisperse_initial=True
     )
     kSM_results = (k_SM, r2_SM)
 
@@ -463,22 +475,3 @@ def analyze_aggregation_trajectory(universe, sequence, frames_per_ns=10, params=
     # ktreat_mean , ktreat_std = ktreat_vals.mean(), ktreat_vals.std(ddof=1)
     # kSM_mean    , kSM_std    =    kSM_vals.mean(),    kSM_vals.std(ddof=1)
     
-    # ktreat_summary[mjid] = (ktreat_mean, ktreat_std)
-    # kSM_summary[mjid] = (kSM_mean, kSM_std)
-    
-    # ktreat_mean, ktreat_std = ktreat_summary[mjid]
-    # kSM_mean, kSM_std = kSM_summary[mjid]
-    
-    # if verbose:
-    #     print(f"=== {mjid} (n={len(ktreat_vals)}) ===")
-    #     print(f"  ktreat: mean = {ktreat_mean:.6g}, std = {ktreat_std:.6g}")
-    #     print(f"  k_SM:   mean = {kSM_mean:.6g}, std = {kSM_std:.6g}")
-
-    # # --- Final summary table ---
-    # if verbose:
-    #     print("\n=== Summary across all mjids ===")
-    #     print(f"{'mjid':<6} {'ktreat_mean':>12} {'ktreat_std':>12} {'kSM_mean':>12} {'kSM_std':>12}")
-    #     for mjid in mjids:
-    #         kt_m, kt_s = ktreat_summary[mjid]
-    #         ks_m, ks_s = kSM_summary[mjid]
-    #         print(f"{mjid:<6} {kt_m:>12.6g} {kt_s:>12.6g} {ks_m:>12.6g} {ks_s:>12.6g}")
