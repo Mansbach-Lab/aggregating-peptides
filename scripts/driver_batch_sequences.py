@@ -145,30 +145,6 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     # Step 1: build structure from sequence using sequence_to_structure.py    
     # ##################################################
     logging.info("Step 1: build structure from sequence")
-    # if params["neutralize_termini"]:
-    #     _args = [
-    #         "--sequence", sequence,
-    #         "--sequence_id", pep_id,
-    #         "--arrangement", params["arrangement"],
-    #         "--output_dir", str(out_dir),
-    #         "--build_stacked_sheets",
-    #         "--neutralize_termini"    
-    #     ]
-    # else:
-    #     _args = [
-    #         "--sequence", sequence,
-    #         "--sequence_id", pep_id,
-    #         "--arrangement", params["arrangement"],
-    #         "--output_dir", str(out_dir),
-    #         "--build_stacked_sheets",
-    #     ]
-
-    # _output_fmt = "pdb"
-    # sequence_to_conformation_script = Path("scripts/sequence_to_structure.py")
-    # subprocess.run([
-    #     sys.executable,  # Use the current Python interpreter
-    #     str(sequence_to_conformation_script)] + _args, 
-    #     check=True)
     
     # returns dict of filenames
     #  'pdb', 'psf', 'assembly_pdb', 'assembly_psf', 'assembly_box'
@@ -301,15 +277,14 @@ def all_atom_pathway(sequence, pep_id, out_dir, params, replica_id=1):
     if params["neutralize_termini"]:
         topFile = f"{jobPrefix}.pdb"   # e.g. mj1_parallel.pdb
     else:
-        topFile = f"{jobPrefix}.pdb"   # e.g. mj1_parallel.pdb
-        # topFile = f"{jobName}solvated_system._pbcFixed.pdb"
+        topFile = f"{jobName}solvated_system._pbcFixed.pdb"
     trajFilePBC=f"{jobName}npt_production_system_traj_pbcFixed.dcd"
     
     fix_pdb_periodic_boundaries_and_save(
                       str(Path(wDir) / trajFile), 
                       str(Path(wDir) / trajFilePBC), 
         topology_file=str(Path(wDir) / topFile), 
-        protein_only=False          # don't remove solvent. 
+        protein_only=True          # do remove solvent. 
     )
 
     if params["save_full_system_traj"]:
