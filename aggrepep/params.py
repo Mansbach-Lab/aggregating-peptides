@@ -93,6 +93,44 @@ def _optional(conv: Callable[[Any], Any]) -> Callable[[Any], Any]:
     return _conv
 
 
+def _nested(subschema_name: str) -> Callable[[Any], Any]:
+    """Converter for a key whose value is itself a dict of parameters.
+
+    The sub-dict is validated against SUBSCHEMAS[subschema_name] with the same
+    rules as a section (renames, defaults, unknown-key rejection), and returned
+    as a dict, so consumers keep reading params["dimensionality_reduction"]["method"].
+    """
+    def _conv(v):
+        if not isinstance(v, dict):
+            raise ValueError(f"expected a JSON object, got {v!r}")
+        sub_errors: list[str] = []
+        out = _validate_mapping(v, SUBSCHEMAS[subschema_name], subschema_name,
+                                renamed={}, unused=set(), strict=True, errors=sub_errors)
+        if sub_errors:                       # report as "parent.child: problem", one per line
+            raise ValueError("; ".join(e.replace("'", f"'{subschema_name}.", 1) if e.startswith("'")
+                                       else e for e in sub_errors))
+        return out
+    _conv.subschema = subschema_name
+    return _conv
+
+
+def _path(must_exist: bool = False, suffixes: tuple = ()) -> Callable[[Any], Any]:
+    """Converter for a filesystem path, optionally checked for existence/suffix.
+
+    Existence is only checked when CHECK_PATHS is true (see load_params(check_paths=...)),
+    so the loader can be used on a machine that does not hold the data files.
+    """
+    def _conv(v):
+        v = _to_str(v)
+        if suffixes and not v.endswith(suffixes):
+            raise ValueError(f"must end in one of {suffixes}, got {v!r}")
+        if must_exist and CHECK_PATHS and not Path(v).is_file():
+            raise ValueError(f"file not found: {v} (relative to {Path.cwd()})")
+        return v
+    return _conv
+
+
+CHECK_PATHS = True       # module-level switch flipped by load_params(check_paths=False)
 REQUIRED = object()      # sentinel: key has no default and must be in the file
 _PLACEHOLDER = object()  # internal: value that failed conversion
 
@@ -153,12 +191,47 @@ RUN_SCHEMA: dict[str, tuple] = {
     "n_jobs":  (_optional(_to_int), None, "replicates per sequence (CLI --n_jobs wins)"),
 }
 
+# nested sub-dict of GENERATIVE_MODEL_SCHEMA
+DIM_REDUCTION_SCHEMA: dict[str, tuple] = {
+    "method":       (_to_str, "identity", "identity | pca | kernel_pca (case-insensitive)"),
+    "n_components": (_optional(_to_int), None,
+                     "latent dimensions kept; required for pca/kernel_pca, ignored for identity"),
+}
+
+GENERATIVE_MODEL_SCHEMA: dict[str, tuple] = {
+    "ckpt_fpath":               (_path(must_exist=True), REQUIRED, "TransVAE checkpoint"),
+    "char_dict_fpath":          (_path(must_exist=True), REQUIRED, "pickled character dictionary"),
+    "encoded_train_data_fpath": (_path(must_exist=True, suffixes=(".pt", ".npy")), REQUIRED,
+                                 "encoded training set used to fit the dimensionality reducer"),
+    "tgt_len":                  (_to_int, REQUIRED, "max sequence length the decoder emits"),
+    "dimensionality_reduction": (_nested("dimensionality_reduction"), {},
+                                 "{method, n_components}"),
+}
+
+BAYES_OPT_SCHEMA: dict[str, tuple] = {
+    "jobname":                 (_to_str, "bo_run", "prefix for the BO results pickle"),
+    "initial_dataset_fpath":   (_path(must_exist=True, suffixes=(".csv",)), REQUIRED,
+                                "CSV with sequence, fidelity and score columns"),
+    "iterations":              (_to_int, 2, "number of BO iterations (suggest -> evaluate -> refit)"),
+    "n_initialization_points": (_to_int, 2, "rows encoded at once; TransVAE BATCH_SIZE for encoding"),
+    "batch_size":              (_to_int, 1, "candidates suggested per iteration (q)"),
+    "num_restarts":            (_optional(_to_int), None, "acquisition optimizer restarts; null = BO default"),
+    "raw_samples":             (_optional(_to_int), None, "acquisition raw samples; null = BO default"),
+    "random_seed":             (_to_int, 42, "seed for torch/numpy inside the BO loop"),
+    "high_fidelity_threshold": (_to_float, 0.5, "fidelity column >= this runs the all-atom pathway"),
+}
+
+SUBSCHEMAS = {"dimensionality_reduction": DIM_REDUCTION_SCHEMA}
+
 SECTIONS = {
     "all_atom_simulation": AA_SCHEMA,
     "coarse_grained_martini": CG_SCHEMA,
     "run": RUN_SCHEMA,
+    "generative_model": GENERATIVE_MODEL_SCHEMA,
+    "bayesian_optimization": BAYES_OPT_SCHEMA,
 }
-_ALIASES = {"aa": "all_atom_simulation", "cg": "coarse_grained_martini", "top": "run"}
+_ALIASES = {"aa": "all_atom_simulation", "cg": "coarse_grained_martini", "top": "run",
+            "gm": "generative_model", "bo": "bayesian_optimization"}
 
 # old name -> current name
 RENAMED = {
@@ -176,6 +249,15 @@ RENAMED = {
         "platform_name": "platform",
     },
     "run": {},
+    "generative_model": {},
+    # the BO class reads SHOUTING_CASE; the files mix cases. Canonical form is lower_case.
+    "bayesian_optimization": {
+        "N_INITIALIZATION_POINTS": "n_initialization_points",
+        "BATCH_SIZE": "batch_size",
+        "NUM_RESTARTS": "num_restarts",
+        "RAW_SAMPLES": "raw_samples",
+        "PROBLEM_DIM": "problem_dim_IGNORED",   # derived from n_components; see _check
+    },
 }
 
 # keys that appear in existing params files but that no code reads -> dropped with a warning
@@ -189,19 +271,23 @@ UNUSED = {
         "trajectory_file", "state_file",
     },
     "run": set(),
+    "generative_model": {"model_type"},
+    "bayesian_optimization": {"acquisition_function", "initial_samples", "bounds",
+                              "optimization_metric", "problem_dim_IGNORED"},
 }
 
-# top-level keys that are allowed but not validated here (WIP BO / generative model)
+# top-level keys holding their own validated sections
 _PASSTHROUGH_TOP = {"generative_model", "bayesian_optimization"}
 
 _PLATFORMS = {"CUDA", "OpenCL", "HIP", "CPU", "Reference"}
+_DIM_REDUCTION_METHODS = {"identity", "pca", "kernel_pca"}
 
 
 # ---------------------------------------------------------------------------
 # public API
 # ---------------------------------------------------------------------------
 def load_params(path: str | Path, section: str, overrides: dict | None = None,
-                strict: bool = True) -> dict:
+                strict: bool = True, check_paths: bool = True) -> dict:
     """
     Read one section of a params JSON file and return a complete, checked dict.
 
@@ -235,6 +321,7 @@ def load_params(path: str | Path, section: str, overrides: dict | None = None,
         Unknown key, missing required key, unconvertible value or failed check.
         All problems in the section are reported together.
     """
+    global CHECK_PATHS
     path = Path(path)
     section = _ALIASES.get(section, section)
     if section not in SECTIONS:
@@ -249,7 +336,11 @@ def load_params(path: str | Path, section: str, overrides: dict | None = None,
     if overrides:
         raw.update(overrides)
 
-    params = validate_params(raw, section, strict=strict, source=str(path))
+    _prev, CHECK_PATHS = CHECK_PATHS, check_paths
+    try:
+        params = validate_params(raw, section, strict=strict, source=str(path))
+    finally:
+        CHECK_PATHS = _prev
     params["params_file"] = str(path)
     return params
 
@@ -270,33 +361,9 @@ def validate_params(raw: dict, section: str, strict: bool = True, source: str = 
     for k in _DERIVED_KEYS:
         raw.pop(k, None)
 
-    params: dict[str, Any] = {}
-    for key, value in raw.items():
-        if key in schema:
-            continue
-        if key in UNUSED[section]:
-            logger.warning(f"{source} [{section}]: '{key}' is not used by any code; ignoring it "
-                           f"(delete it from the file)")
-        else:
-            hint = difflib.get_close_matches(key, list(schema), n=1)
-            msg = f"unknown key '{key}'" + (f" (did you mean '{hint[0]}'?)" if hint else "")
-            if strict:
-                errors.append(msg)
-            else:
-                logger.warning(f"{source} [{section}]: {msg}; ignoring it")
-
-    for key, (conv, default, _desc) in schema.items():
-        if key in raw:
-            try:
-                params[key] = conv(raw[key])
-            except (TypeError, ValueError) as exc:
-                errors.append(f"'{key}': {exc}")
-        elif default is REQUIRED:
-            errors.append(f"missing required key '{key}'")
-        else:
-            params[key] = copy.deepcopy(default)
-            if section != "run":
-                logger.info(f"{source} [{section}]: '{key}' not set, using default {default!r}")
+    params = _validate_mapping(raw, schema, f"{source} [{section}]", RENAMED[section],
+                               UNUSED[section], strict, errors,
+                               quiet_defaults=(section == "run"))
 
     _check(params, section, errors)   # only checks keys that converted cleanly
     if errors:
@@ -310,8 +377,63 @@ def validate_params(raw: dict, section: str, strict: bool = True, source: str = 
     return params
 
 
+def _validate_mapping(raw: dict, schema: dict, source: str, renamed: dict, unused: set,
+                      strict: bool = True, errors: list | None = None,
+                      quiet_defaults: bool = False) -> dict:
+    """Apply renames, unknown-key rejection, defaults and type conversion to one mapping.
+
+    Shared by validate_params (whole sections) and _nested (sub-dicts). Problems are
+    appended to `errors` when given, otherwise raised as a ParamsError straight away.
+    """
+    own_errors = errors is None
+    errors = [] if own_errors else errors
+    raw = dict(raw)
+    for old, new in renamed.items():
+        if old in raw and new not in raw:
+            logger.warning(f"{source}: '{old}' is an old name, reading it as '{new}' (rename it in the file)")
+            raw[new] = raw.pop(old)
+
+    for key in raw:
+        if key in schema:
+            continue
+        if key in unused:
+            logger.warning(f"{source}: '{key}' is not used by any code; ignoring it (delete it from the file)")
+        else:
+            hint = difflib.get_close_matches(key, list(schema), n=1)
+            msg = f"unknown key '{key}'" + (f" (did you mean '{hint[0]}'?)" if hint else "")
+            if strict:
+                errors.append(msg)
+            else:
+                logger.warning(f"{source}: {msg}; ignoring it")
+
+    out: dict[str, Any] = {}
+    for key, (conv, default, _desc) in schema.items():
+        if key in raw:
+            try:
+                out[key] = conv(raw[key])
+            except (TypeError, ValueError) as exc:
+                errors.append(f"'{key}': {exc}")
+        elif default is REQUIRED:
+            errors.append(f"missing required key '{key}'")
+        else:
+            out[key] = copy.deepcopy(default)
+            # a nested default of {} still has to go through its sub-schema
+            if isinstance(default, dict) and getattr(conv, "subschema", None):
+                try:
+                    out[key] = conv(default)
+                except (TypeError, ValueError) as exc:
+                    errors.append(f"'{key}': {exc}")
+            if not quiet_defaults:
+                logger.info(f"{source}: '{key}' not set, using default {default!r}")
+
+    if own_errors and errors:
+        raise ParamsError(f"{source} has {len(errors)} problem(s):\n  - " + "\n  - ".join(errors))
+    return out
+
+
 def load_config(path: str | Path, sections=("all_atom_simulation", "coarse_grained_martini"),
-                overrides: dict | None = None, strict: bool = True) -> dict:
+                overrides: dict | None = None, strict: bool = True,
+                check_paths: bool = True) -> dict:
     """
     Load a whole params file into the nested dict the drivers already use.
 
@@ -320,19 +442,22 @@ def load_config(path: str | Path, sections=("all_atom_simulation", "coarse_grain
     dict with
         "USE_AA", "jobname", "n_jobs"     -- validated "run" keys (real types)
         "<section>" for each name in `sections` -- the output of load_params()
-        "generative_model", "bayesian_optimization" -- copied unvalidated, if present
         "params_file"                     -- the path that was read
 
     Parameters
     ----------
     sections : iterable of str
-        Simulation sections to load and validate. Pass only the one you will run
-        (e.g. ("all_atom_simulation",)) so a missing key in the other section
-        (such as CG's venv_dir in an AA-only file) cannot stop the run.
-        main_driver.py switches pathways during BO, so it needs both.
+        Sections to load and validate. Pass only the ones you will use, so a missing
+        key in another section cannot stop the run (e.g. ("all_atom_simulation",) for
+        a plain AA batch; ("all_atom_simulation", "coarse_grained_martini",
+        "generative_model", "bayesian_optimization") for main_driver's BO loop, which
+        switches pathways between iterations).
     overrides : dict, optional
-        {"all_atom_simulation": {...}, "coarse_grained_martini": {...}, "run": {...}};
-        each inner dict is passed to load_params(..., overrides=...).
+        {"<section name>": {...}, "run": {...}}; each inner dict is passed to
+        load_params(..., overrides=...).
+    check_paths : bool
+        Check that the generative-model and initial-dataset files exist. Set False to
+        validate a params file on a machine that does not hold the data.
     """
     overrides = overrides or {}
     path = Path(path)
@@ -340,14 +465,33 @@ def load_config(path: str | Path, sections=("all_atom_simulation", "coarse_grain
     cfg.pop("section", None)
     for sec in sections:
         sec = _ALIASES.get(sec, sec)
-        cfg[sec] = load_params(path, sec, overrides=overrides.get(sec), strict=strict)
-    with open(path) as fh:
-        raw = json.load(fh)
-    for k in _PASSTHROUGH_TOP:
-        if k in raw:
-            cfg[k] = copy.deepcopy(raw[k])
+        cfg[sec] = load_params(path, sec, overrides=overrides.get(sec), strict=strict,
+                               check_paths=check_paths)
+    _link_bo_and_generative_model(cfg)
     cfg["params_file"] = str(path)
     return cfg
+
+
+def _link_bo_and_generative_model(cfg: dict) -> None:
+    """Fill the BO settings that depend on the generative model, and cross-check them.
+
+    The BO searches over the latent space the generative model produces, so the number
+    of design dimensions (PROBLEM_DIM) is the reducer's n_components. Hard-coding it in
+    the driver silently breaks whenever n_components changes.
+    """
+    bo, gm = cfg.get("bayesian_optimization"), cfg.get("generative_model")
+    if not isinstance(bo, dict) or not isinstance(gm, dict):
+        return
+    latent_dim = gm.get("latent_dim")
+    if latent_dim is None:
+        logger.warning("dimensionality_reduction.method is 'identity', so the latent dimension "
+                       "is the model's own d_latent and is only known once the checkpoint is "
+                       "loaded: set bayesian_optimization PROBLEM_DIM from "
+                       "generative_model.d_latent after loading it")
+        return
+    bo["PROBLEM_DIM"] = latent_dim
+    bo["problem_dim"] = latent_dim
+    logger.info(f"BO design dimensions set from dimensionality_reduction.n_components: {latent_dim}")
 
 
 def save_resolved_params(params: dict, out_path: str | Path) -> None:
@@ -434,6 +578,37 @@ def _check(p: dict, section: str, errors: list[str]) -> None:
             errors.append(f"'n_jobs' must be >= 1, got {p['n_jobs']}")
         return
 
+    if section == "generative_model":
+        if ok("tgt_len") and p["tgt_len"] < 1:
+            errors.append(f"'tgt_len' must be >= 1, got {p['tgt_len']}")
+        dr = p.get("dimensionality_reduction")
+        if isinstance(dr, dict):
+            dr["method"] = str(dr.get("method", "identity")).lower()
+            if dr["method"] not in _DIM_REDUCTION_METHODS:
+                errors.append(f"'dimensionality_reduction.method' must be one of "
+                              f"{sorted(_DIM_REDUCTION_METHODS)}, got {dr['method']!r}")
+            elif dr["method"] == "identity":
+                if dr["n_components"] is not None:
+                    logger.warning("dimensionality_reduction.n_components is ignored when "
+                                   "method is 'identity' (the model's own d_latent is used)")
+            elif dr["n_components"] is None:
+                errors.append(f"'dimensionality_reduction.n_components' is required when method "
+                              f"is {dr['method']!r}")
+            elif dr["n_components"] < 1:
+                errors.append(f"'dimensionality_reduction.n_components' must be >= 1, "
+                              f"got {dr['n_components']}")
+        return
+
+    if section == "bayesian_optimization":
+        positive("iterations", "n_initialization_points", "batch_size")
+        for k in ("num_restarts", "raw_samples"):
+            if ok(k) and p[k] is not None and p[k] < 1:
+                errors.append(f"'{k}' must be >= 1 or null, got {p[k]}")
+        if ok("high_fidelity_threshold") and not 0.0 <= p["high_fidelity_threshold"] <= 1.0:
+            errors.append(f"'high_fidelity_threshold' must be between 0 and 1, "
+                          f"got {p['high_fidelity_threshold']}")
+        return
+
     positive("temperature", "pressure", "time_step", "friction", "total_npt_time", "output_frequency")
     non_negative("nvt_equilibration_time", "npt_equilibration_time")
     if ok("platform") and p["platform"] not in _PLATFORMS:
@@ -473,6 +648,22 @@ def _check(p: dict, section: str, errors: list[str]) -> None:
 
 
 def _add_derived(p: dict, section: str) -> None:
+    if section == "bayesian_optimization":
+        # MultiFidelityBO_Wu2019KG reads SHOUTING_CASE keys; emit them so it can be
+        # handed this dict directly. PROBLEM_DIM is cross-section -> set by load_config.
+        p["BATCH_SIZE"] = p["batch_size"]
+        if p["num_restarts"] is not None:
+            p["NUM_RESTARTS"] = p["num_restarts"]
+        if p["raw_samples"] is not None:
+            p["RAW_SAMPLES"] = p["raw_samples"]
+        p["N_INITIALIZATION_POINTS"] = p["n_initialization_points"]   # read by GenerativeModelWrapper
+        return
+    if section == "generative_model":
+        dr = p["dimensionality_reduction"]
+        # the number of design dimensions the BO searches over, when it is knowable here
+        p["latent_dim"] = dr["n_components"] if dr["method"] != "identity" else None
+        return
+
     dt_fs = p["time_step"]
     ps_per_frame = p["output_frequency"] * dt_fs / 1000.0
     p["ps_per_frame"] = ps_per_frame
