@@ -14,14 +14,11 @@
     "jobname":"test-run",
     "initial_dataset_fpath": "data/bayesian_optimization/initial_dataset.csv",
     "N_INITIALIZATION_POINTS":2,
-    "iterations": 2,
-    "acquisition_function": "expected_improvement",
-    "initial_samples": 5,
+    "iterations": 10,
     "bounds": {
       "parameter_1": [0.1, 1.0],
       "parameter_2": [0.5, 5.0]
     },
-    "optimization_metric": "rmsd",
     "random_seed": 42
   },
   "coarse_grained_martini": {
@@ -33,7 +30,7 @@
     "total_npt_time": 500.0,
     "nonbonded_cutoff": 1.1,
     "neutral_nterminus":"y",
-    "neutral_cterminus":"n",
+    "neutral_cterminus":"y",
     "output_frequency": 5000,
     "trajectory_file": "prod.xtc",
     "state_file": "state.csv",
@@ -58,7 +55,7 @@
     "platform": "CUDA",
     "random_seed":42,
     "neutralize_termini":"y",
-    "save_full_system_traj": true
+    "save_full_system_traj": false
   },
   "USE_AA":"y",
   "jobname":"singleseq"
